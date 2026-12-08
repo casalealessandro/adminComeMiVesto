@@ -10,6 +10,10 @@
       [attr.aria-current]="activeTab === 'analytics' ? 'page' : null" (click)="showTab('analytics')">
       <span class="mdi mdi-chart-bar" aria-hidden="true"></span> Analisi
     </button>
+    <button *ngIf="auth.isAdmin()" type="button" class="outfit-tab" [class.active]="activeTab === 'interactions'"
+      [attr.aria-current]="activeTab === 'interactions' ? 'page' : null" (click)="showTab('interactions')">
+      <span class="mdi mdi-heart-outline" aria-hidden="true"></span> Interazioni
+    </button>
   </nav>
   <div [hidden]="activeTab !== 'outfits'">
   <div *ngIf="error" class="alert alert-danger">{{ error }}</div>
@@ -68,4 +72,5 @@
   <p *ngIf="loading || loadingMore" class="mobile-only" aria-live="polite">Caricamento…</p>
   </div>
   <app-outfit-analytics *ngIf="analyticsOpened" [hidden]="activeTab !== 'analytics'"></app-outfit-analytics>
+  <app-outfit-interactions *ngIf="activeTab === 'interactions' && auth.isAdmin()"></app-outfit-interactions>
 </app-anagrafica-wrapper>

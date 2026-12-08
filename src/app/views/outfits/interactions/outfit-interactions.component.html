@@ -1,0 +1,62 @@
+<section aria-label="Interazioni outfit">
+  <p class="interaction-intro">I mi piace provengono dal contatore dell'app. L'autore può salvare il proprio outfit senza aumentare i mi piace.</p>
+  <form class="interaction-toolbar" (ngSubmit)="reload()">
+    <label> Cerca per titolo
+      <input class="form-control" name="search" [(ngModel)]="search" maxlength="200" placeholder="Titolo outfit">
+    </label>
+    <label> Ordina per mi piace
+      <select class="form-select" name="sort" [ngModel]="sort" (ngModelChange)="sort = $event; reload()">
+        <option value="desc">Dal più popolare</option>
+        <option value="asc">Dal meno popolare</option>
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary">Cerca / aggiorna</button>
+  </form>
+  <div *ngIf="error" class="alert alert-danger" role="alert">{{ error }}
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="reload()">Riprova</button>
+  </div>
+
+  <section *ngIf="selected" class="saved-panel" aria-label="Dettaglio salvataggi">
+    <div class="saved-heading">
+      <h2>Utenti che hanno salvato: {{ selected.title }}</h2>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="closeDetails()">Chiudi</button>
+    </div>
+    <p *ngIf="detailLikes !== null"><strong>{{ detailLikes }}</strong> mi piace ·
+      <strong>{{ totalSaves ?? '—' }}</strong> salvataggi registrati</p>
+    <p *ngIf="detailLoading" aria-live="polite">Caricamento utenti…</p>
+    <div *ngIf="detailError" class="alert alert-danger" role="alert">{{ detailError }}
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="retryUsers()">Riprova</button>
+    </div>
+    <p *ngIf="!detailLoading && !detailError && !users.length && !hasMoreUsers">Nessun utente trovato.</p>
+    <ul class="saved-users" *ngIf="users.length">
+      <li *ngFor="let user of users">
+        <strong>{{ user.displayName }}</strong>
+        <span class="badge text-bg-secondary" *ngIf="user.isOwner">Autore outfit</span>
+        <small>UID: {{ user.uid }}</small>
+      </li>
+    </ul>
+    <button *ngIf="hasMoreUsers" type="button" class="btn btn-outline-primary" (click)="moreUsers()"
+      [disabled]="detailLoading">Carica altri utenti</button>
+    <small class="interaction-note">Sono mostrati i preferiti attuali, non la cronologia. Il totale conta i salvataggi registrati; eventuali record duplicati non duplicano i nominativi.</small>
+  </section>
+
+  <div class="table-responsive" *ngIf="rows.length">
+    <table class="table align-middle interaction-table">
+      <thead><tr><th scope="col">Immagine</th><th scope="col">Titolo outfit</th><th scope="col">Mi piace</th><th scope="col">Salvataggi</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let row of rows">
+          <td><img *ngIf="row.imageUrl" [src]="row.imageUrl" alt="" loading="lazy"></td>
+          <td>{{ row.title }}</td>
+          <td><span class="mdi mdi-heart-outline" aria-hidden="true"></span> {{ likes(row.likes) }}</td>
+          <td><button type="button" class="btn btn-sm btn-outline-primary"
+            [attr.aria-label]="'Visualizza utenti che hanno salvato ' + row.title"
+            (click)="showUsers(row)">Visualizza utenti</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p *ngIf="loading" aria-live="polite">Caricamento outfit…</p>
+  <p *ngIf="!loading && !error && !rows.length">Nessun outfit trovato.</p>
+  <button *ngIf="hasMore" type="button" class="btn btn-outline-primary" [disabled]="loading"
+    (click)="loadMore()">Carica altri outfit</button>
+</section>
