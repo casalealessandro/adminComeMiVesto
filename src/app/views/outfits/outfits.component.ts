@@ -11,6 +11,8 @@ import { FormService } from '../../services/form.service';
 import { alert, confirm } from '../../widgets/ui-dialogs';
 import { OutfitsGridProvider } from './outfits-grid.provider';
 import { ToolbarButton } from '../../core/ui/caption/toolbar-button';
+import { AuthService } from '../../services/auth.service';
+import { OutfitInteractionsComponent } from './interactions/outfit-interactions.component';
 import { OutfitAnalyticsComponent } from './analytics/outfit-analytics.component';
 
 type Option = { id: string; value: string };
@@ -31,7 +33,7 @@ const listOptions = (options: Option[]) => ({
 @Component({
   selector: 'app-outfits',
   standalone: true,
-  imports: [CommonModule, FormsModule, DataGridComponent, AnagraficaWrapperComponent, OutfitAnalyticsComponent],
+  imports: [CommonModule, FormsModule, DataGridComponent, AnagraficaWrapperComponent, OutfitAnalyticsComponent, OutfitInteractionsComponent],
   templateUrl: './outfits.component.html',
   styleUrl: './outfits.component.scss'
 })
@@ -40,6 +42,7 @@ export class OutfitsComponent implements OnDestroy {
   private readonly formService = inject(FormService);
   private readonly provider = inject(OutfitsGridProvider);
   readonly router = inject(Router);
+  readonly auth = inject(AuthService);
 
   private grid?: DataGridComponent<outfit>;
   private requestVersion = 0;
@@ -54,10 +57,11 @@ export class OutfitsComponent implements OnDestroy {
     queueMicrotask(() => { if (this.grid === grid) void grid.renderGrid(); });
   }
 
-  activeTab: 'outfits' | 'analytics' = 'outfits';
+  activeTab: 'outfits' | 'analytics' | 'interactions' = 'outfits';
   analyticsOpened = false;
 
-  showTab(tab: 'outfits' | 'analytics'): void {
+  showTab(tab: 'outfits' | 'analytics' | 'interactions'): void {
+    if (tab === 'interactions' && !this.auth.isAdmin()) return;
     this.activeTab = tab;
     if (tab === 'analytics') this.analyticsOpened = true;
   }

@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { OutfitsComponent } from './outfits.component';
 import { OutfitsGridProvider } from './outfits-grid.provider';
 import { OutfitsService } from '../../services/outfit.service';
+import { AuthService } from '../../services/auth.service';
 import { FormService } from '../../services/form.service';
 
 describe('OutfitsComponent', () => {
@@ -14,6 +15,7 @@ describe('OutfitsComponent', () => {
       imports: [OutfitsComponent],
       providers: [
         { provide: OutfitsGridProvider, useValue: { load: jasmine.createSpy('load'), deleteMany: jasmine.createSpy('deleteMany') } },
+        { provide: AuthService, useValue: { isAdmin: () => true } },
         { provide: OutfitsService, useValue: {} },
         { provide: FormService, useValue: { getData: () => Promise.resolve([]) } },
         { provide: Router, useValue: { navigate: jasmine.createSpy('navigate') } }
@@ -70,6 +72,15 @@ describe('OutfitsComponent', () => {
     component.eventToolbarOutfit({ id: 'bulkDeleteOutfits' });
     expect(grid.confirmDeleteSelectedRows).not.toHaveBeenCalled();
     expect(component.error).toContain('100');
+  });
+
+  it('opens the interactions tab only for administrators', () => {
+    component.showTab('interactions');
+    expect(component.activeTab).toBe('interactions');
+    spyOn(component.auth, 'isAdmin').and.returnValue(false);
+    component.showTab('outfits');
+    component.showTab('interactions');
+    expect(component.activeTab).toBe('outfits');
   });
 
   it('has the three domain actions in a single menu', () => {
