@@ -16,7 +16,10 @@ describe('OutfitsComponent', () => {
       providers: [
         { provide: OutfitsGridProvider, useValue: { load: jasmine.createSpy('load'), deleteMany: jasmine.createSpy('deleteMany') } },
         { provide: AuthService, useValue: { isAdmin: () => true } },
-        { provide: OutfitsService, useValue: {} },
+        { provide: OutfitsService, useValue: {
+          previewOutfitNotification: jasmine.createSpy('previewOutfitNotification'),
+          sendOutfitNotification: jasmine.createSpy('sendOutfitNotification')
+        } },
         { provide: FormService, useValue: { getData: () => Promise.resolve([]) } },
         { provide: Router, useValue: { navigate: jasmine.createSpy('navigate') } }
       ]
@@ -28,7 +31,7 @@ describe('OutfitsComponent', () => {
   it('exposes the requested outfit columns in order', () => {
     expect(component.columns[0].data.map(column => column.colCaption)).toEqual([
       'Immagine', 'Titolo outfit', 'Stile', 'Occasione', 'Utente',
-      'Creazione', 'Stato', 'Azioni', 'Modifica'
+      'Creazione', 'Stato', 'Azioni', 'Modifica', 'Notifica'
     ]);
   });
 
@@ -87,4 +90,40 @@ describe('OutfitsComponent', () => {
     expect(component.menuActions.map(action => action.nameEvent))
       .toEqual(['approve', 'toggleSuspend', 'deleteOutfit']);
   });
+  it('previews gender-specific recipients and sends only on explicit confirmation', async () => {
+    const service = TestBed.inject(OutfitsService);
+    const preview = service.previewOutfitNotification as jasmine.Spy;
+    const send = service.sendOutfitNotification as jasmine.Spy;
+    preview.and.resolveTo({ gender: 'D', recipientCount: 2, deviceCount: 3, canSend: true, delivery: null });
+    send.and.resolveTo({ recipientCount: 2, deviceCount: 3, successCount: 3, failureCount: 0, sentAt: 123 });
+    await component.openNotification({ id: 'look', title: 'Look', status: 'approved', gender: 'U' } as any);
+    expect(preview).toHaveBeenCalledOnceWith('look');
+    expect(send).not.toHaveBeenCalled();
+    expect(component.canSendOutfitNotification).toBeTrue();
+    component.notificationTitle = '  Nuovo look  ';
+    await component.sendOutfitNotification();
+    expect(send).toHaveBeenCalledOnceWith('look', jasmine.objectContaining({ title: 'Nuovo look', gender: 'D' }));
+    expect(component.notificationResult?.successCount).toBe(3);
+    await component.sendOutfitNotification();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks non-admins, unapproved outfits and already attempted notifications', async () => {
+    const service = TestBed.inject(OutfitsService);
+    const preview = service.previewOutfitNotification as jasmine.Spy;
+    const send = service.sendOutfitNotification as jasmine.Spy;
+    const item = { id: 'look', status: 'approved' } as any;
+    spyOn(component.auth, 'isAdmin').and.returnValue(false);
+    await component.openNotification(item);
+    expect(preview).not.toHaveBeenCalled();
+    (component.auth.isAdmin as jasmine.Spy).and.returnValue(true);
+    await component.openNotification({ ...item, status: 'pending' });
+    expect(preview).not.toHaveBeenCalled();
+    preview.and.resolveTo({ gender: 'U', recipientCount: 0, deviceCount: 0, canSend: false, delivery: { status: 'SENT' } });
+    await component.openNotification(item);
+    expect(component.canSendOutfitNotification).toBeFalse();
+    await component.sendOutfitNotification();
+    expect(send).not.toHaveBeenCalled();
+  });
+
 });

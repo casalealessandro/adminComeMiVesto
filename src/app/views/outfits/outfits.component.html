@@ -21,6 +21,51 @@
   <button *ngIf="!gridReady && error" type="button" class="btn btn-outline-primary"
     (click)="initializeTaxonomies()">Riprova</button>
 
+  <section *ngIf="notificationOutfit as selected" #notificationPanel tabindex="-1"
+    class="card mb-3 p-3" aria-labelledby="outfit-notification-heading">
+    <h2 id="outfit-notification-heading" class="h5">Invia notifica outfit</h2>
+    <p class="mb-2"><strong>{{ selected.title }}</strong></p>
+    <p *ngIf="notificationLoading" role="status">Verifica destinatari…</p>
+    <div *ngIf="notificationError" class="alert alert-danger" role="alert">{{ notificationError }}</div>
+    <div *ngIf="notificationResult as result" class="alert alert-info" role="status">
+      {{ result.deviceCount === 0 ? 'Nessun destinatario disponibile al momento dell’invio.' : 'Invio concluso.' }}
+      Utenti selezionati: {{ result.recipientCount }} · Dispositivi: {{ result.deviceCount }} ·
+      Accettati da Firebase: {{ result.successCount }} · Non riusciti: {{ result.failureCount }}.
+    </div>
+    <ng-container *ngIf="notificationPreview as preview">
+      <p class="mb-2"><strong>Destinatari:</strong> {{ preview.gender === 'D' ? 'Solo donne' : 'Solo uomini' }}</p>
+      <p class="mb-2"><strong>Stato:</strong> {{ notificationStatusLabel }}</p>
+      <p *ngIf="preview.delivery as delivery" class="small">
+        Ultimo tentativo: {{ delivery.startedAt | date:'short' }}.
+        <ng-container *ngIf="delivery.deviceCount !== null">
+          Utenti: {{ delivery.recipientCount }} · Dispositivi: {{ delivery.deviceCount }} ·
+          Accettati da Firebase: {{ delivery.successCount }} · Non riusciti: {{ delivery.failureCount }}.
+        </ng-container>
+      </p>
+      <ng-container *ngIf="preview.canSend">
+        <p>{{ preview.recipientCount }} utenti notificabili · {{ preview.deviceCount }} dispositivi.
+          Il numero sarà ricalcolato all’invio.</p>
+        <p *ngIf="preview.recipientCount === 0" class="text-muted">Nessun destinatario disponibile.</p>
+        <label for="outfit-notification-title" class="form-label">Titolo notifica</label>
+        <input id="outfit-notification-title" class="form-control mb-2" [(ngModel)]="notificationTitle"
+          maxlength="100" [disabled]="notificationSending" />
+        <label for="outfit-notification-body" class="form-label">Messaggio</label>
+        <textarea id="outfit-notification-body" class="form-control mb-2" rows="3" maxlength="300"
+          [(ngModel)]="notificationBody" [disabled]="notificationSending"></textarea>
+        <p class="small">La notifica aprirà direttamente questo outfit. L’invio è manuale e non modifica le notifiche giornaliere.</p>
+      </ng-container>
+    </ng-container>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-secondary" [disabled]="notificationSending" (click)="closeNotification()">Chiudi</button>
+      <button *ngIf="!notificationPreview && !notificationLoading && !notificationSending" type="button"
+        class="btn btn-outline-primary" (click)="openNotification(selected)">Verifica stato</button>
+      <button *ngIf="notificationPreview?.canSend" type="button" class="btn btn-primary"
+        [disabled]="!canSendOutfitNotification" (click)="sendOutfitNotification()">
+        {{ notificationSending ? 'Invio in corso…' : 'Conferma e invia notifica' }}
+      </button>
+    </div>
+  </section>
+
   <div *ngIf="gridReady" class="desktop-grid">
     <app-data-grid #outfitsGrid
       [colonne]="columns" [idTable]="'outfits-grid'"
@@ -57,6 +102,9 @@
         <small>{{ item.createdAt | date:'short' }}</small>
         <div class="actions">
           <button class="btn btn-sm btn-primary" (click)="editOutfit(item)">Modifica</button>
+          <button *ngIf="auth.isAdmin() && item.status === 'approved'" class="btn btn-sm btn-outline-primary"
+            [disabled]="notificationSending || isBusy(item)" (click)="openNotification(item)">
+            <span class="mdi mdi-bell-outline" aria-hidden="true"></span> Notifica</button>
           <button *ngIf="item.status !== 'approved'" class="btn btn-sm btn-outline-success"
             [disabled]="isBusy(item)" (click)="updateStatus(item,'approved')">Approva</button>
           <button class="btn btn-sm btn-outline-secondary" [disabled]="isBusy(item)"

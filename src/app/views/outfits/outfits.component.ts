@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, OnDestroy, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AnagraficaWrapperComponent } from '../../layout/anagrafica-wrapper/anagrafica-wrapper.component';
 import { DataGridComponent } from '../../components/data-grid/data-grid.component';
 import { GridDataProvider, GridLoadRequest, GridPage } from '../../components/data-grid/data-grid-provider';
 import { Colonne, ColData } from '../../interface/app.interface';
-import { outfit, OutfitsService } from '../../services/outfit.service';
+import { outfit, OutfitNotificationPreview, OutfitNotificationResult, OutfitsService } from '../../services/outfit.service';
 import { FormService } from '../../services/form.service';
 import { alert, confirm } from '../../widgets/ui-dialogs';
 import { OutfitsGridProvider } from './outfits-grid.provider';
@@ -57,11 +57,99 @@ export class OutfitsComponent implements OnDestroy {
     queueMicrotask(() => { if (this.grid === grid) void grid.renderGrid(); });
   }
 
+  notificationOutfit: outfit | null = null;
+  notificationPreview: OutfitNotificationPreview | null = null;
+  notificationResult: OutfitNotificationResult | null = null;
+  notificationTitle = '';
+  notificationBody = '';
+  notificationLoading = false;
+  notificationSending = false;
+  notificationError = '';
+  private notificationVersion = 0;
+
+  @ViewChild('notificationPanel')
+  set notificationPanel(panel: ElementRef<HTMLElement> | undefined) {
+    if (panel) panel.nativeElement.focus();
+  }
+
+  async openNotification(item: outfit): Promise<void> {
+    if (!this.auth.isAdmin() || this.notificationSending || !item?.id) return;
+    if (item.status !== 'approved') {
+      this.error = 'Puoi notificare solo outfit approvati.';
+      return;
+    }
+    const version = ++this.notificationVersion;
+    this.notificationOutfit = item;
+    this.notificationPreview = null;
+    this.notificationResult = null;
+    this.notificationTitle = 'Domani cosa mi metto?';
+    this.notificationBody = 'Scopri il look che abbiamo selezionato per te: ' + (item.title || 'nuova ispirazione outfit');
+    this.notificationBody = this.notificationBody.slice(0, 300);
+    this.notificationLoading = true;
+    this.notificationError = '';
+    try {
+      const preview = await this.outfitService.previewOutfitNotification(String(item.id));
+      if (version === this.notificationVersion) this.notificationPreview = preview;
+    } catch {
+      if (version === this.notificationVersion) this.notificationError = 'Impossibile verificare destinatari e stato della notifica.';
+    } finally {
+      if (version === this.notificationVersion) this.notificationLoading = false;
+    }
+  }
+
+  closeNotification(): void {
+    if (this.notificationSending) return;
+    this.notificationVersion++;
+    this.notificationOutfit = null;
+    this.notificationPreview = null;
+    this.notificationLoading = false;
+  }
+
+  get canSendOutfitNotification(): boolean {
+    return !!this.notificationOutfit && this.auth.isAdmin() && !this.notificationLoading && !this.notificationSending &&
+      !!this.notificationPreview?.canSend && this.notificationPreview.recipientCount > 0 &&
+      !!this.notificationTitle.trim() && this.notificationTitle.trim().length <= 100 &&
+      !!this.notificationBody.trim() && this.notificationBody.trim().length <= 300;
+  }
+
+  async sendOutfitNotification(): Promise<void> {
+    if (!this.canSendOutfitNotification || !this.notificationOutfit || !this.notificationPreview) return;
+    const id = String(this.notificationOutfit.id);
+    const gender = this.notificationPreview.gender;
+    this.notificationSending = true;
+    this.notificationError = '';
+    try {
+      this.notificationResult = await this.outfitService.sendOutfitNotification(id, {
+        title: this.notificationTitle.trim(), body: this.notificationBody.trim(), gender
+      });
+      // A fresh preview is required even if no devices were available at send time.
+      this.notificationPreview = null;
+    } catch {
+      this.notificationPreview = null;
+      this.notificationError = 'Invio non confermato. Verifica lo stato prima di un nuovo tentativo.';
+    } finally {
+      this.notificationSending = false;
+    }
+  }
+
+  get notificationStatusLabel(): string {
+    const status = this.notificationPreview?.delivery?.status;
+    switch (status) {
+      case 'SENT': return 'Invio concluso';
+      case 'EMPTY': return 'Nessun dispositivo raggiungibile';
+      case 'PROCESSING': return 'Invio in corso o da verificare';
+      case 'FAILED': return 'Esito incerto — nuovo invio bloccato';
+      default: return 'Mai notificato';
+    }
+  }
+
   activeTab: 'outfits' | 'analytics' | 'interactions' = 'outfits';
   analyticsOpened = false;
 
   showTab(tab: 'outfits' | 'analytics' | 'interactions'): void {
     if (tab === 'interactions' && !this.auth.isAdmin()) return;
+    if (this.notificationSending && tab !== 'outfits') return;
+    if (tab !== 'outfits') this.closeNotification();
     this.activeTab = tab;
     if (tab === 'analytics') this.analyticsOpened = true;
   }
@@ -126,6 +214,12 @@ export class OutfitsComponent implements OnDestroy {
           text: '', name: 'editOutfit', event: 'editOutfit',
           icon: 'mdi mdi-pencil-outline', hint: 'Modifica outfit'
         }
+      }),
+      field('campoButton', '', 'Notifica', '72', {
+        colVisible: this.auth.isAdmin(), allowFiltering: false, search: false, button: {
+          text: '', name: 'notifyOutfit', event: 'notifyOutfit',
+          icon: 'mdi mdi-bell-outline', hint: 'Notifica outfit'
+        }
       })
     ]
   }];
@@ -160,6 +254,7 @@ export class OutfitsComponent implements OnDestroy {
   ngOnInit(): void { void this.initializeTaxonomies(); }
   ngOnDestroy(): void {
     this.requestVersion++;
+    this.notificationVersion++;
     if (this.mobileSearchTimer !== undefined) clearTimeout(this.mobileSearchTimer);
   }
 
@@ -277,5 +372,6 @@ export class OutfitsComponent implements OnDestroy {
     if (event.name === 'toggleSuspend') this.toggleSuspension(item);
     if (event.name === 'deleteOutfit') this.removeOutfit(item);
     if (event.name === 'editOutfit') this.editOutfit(item);
+    if (event.name === 'notifyOutfit') void this.openNotification(item);
   }
 }

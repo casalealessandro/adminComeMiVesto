@@ -20,6 +20,30 @@ export interface CatalogReplacementRequest {
   catalogProductId: string;
 }
 
+export interface OutfitNotificationPreview {
+  gender: 'U' | 'D';
+  recipientCount: number;
+  deviceCount: number;
+  canSend: boolean;
+  delivery: {
+    status: 'PROCESSING' | 'SENT' | 'EMPTY' | 'FAILED';
+    startedAt: number;
+    sentAt: number | null;
+    recipientCount: number | null;
+    deviceCount: number | null;
+    successCount: number | null;
+    failureCount: number | null;
+  } | null;
+}
+
+export interface OutfitNotificationResult {
+  recipientCount: number;
+  deviceCount: number;
+  successCount: number;
+  failureCount: number;
+  sentAt: number;
+}
+
 export interface outfit {
   userName: string;
   genderLabel?: string;
@@ -136,6 +160,20 @@ export class OutfitsService {
   // Getter per ottenere il valore corrente del signal
   getMySignal() {
     return this.mySignal();
+  }
+
+  async previewOutfitNotification(id: string): Promise<OutfitNotificationPreview> {
+    const response = await lastValueFrom(this.httpClient.get<{ data: OutfitNotificationPreview }>(
+      `${this.backendBase}/admin/outfits/${encodeURIComponent(id)}/notification`
+    ));
+    return response.data;
+  }
+
+  async sendOutfitNotification(id: string, input: { title: string; body: string; gender: 'U' | 'D' }): Promise<OutfitNotificationResult> {
+    const response = await lastValueFrom(this.httpClient.post<{ data: OutfitNotificationResult }>(
+      `${this.backendBase}/admin/outfits/${encodeURIComponent(id)}/notification`, input
+    ));
+    return response.data;
   }
 
   async getAdminOutfits(filters: Record<string, string> = {}, page = 1, limit = 10): Promise<outfit[]> {
