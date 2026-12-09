@@ -113,10 +113,10 @@ describe('OutfitsComponent', () => {
     const preview = service.previewOutfitNotification as jasmine.Spy;
     const send = service.sendOutfitNotification as jasmine.Spy;
     const item = { id: 'look', status: 'approved' } as any;
-    spyOn(component.auth, 'isAdmin').and.returnValue(false);
+    const adminSpy = spyOn(component.auth, 'isAdmin').and.returnValue(false);
     await component.openNotification(item);
     expect(preview).not.toHaveBeenCalled();
-    (component.auth.isAdmin as jasmine.Spy).and.returnValue(true);
+    adminSpy.and.returnValue(true);
     await component.openNotification({ ...item, status: 'pending' });
     expect(preview).not.toHaveBeenCalled();
     preview.and.resolveTo({ gender: 'U', recipientCount: 0, deviceCount: 0, canSend: false, delivery: { status: 'SENT' } });
