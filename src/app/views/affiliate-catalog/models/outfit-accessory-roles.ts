@@ -22,14 +22,15 @@ export const isAllowedOutfitRoleProduct = (role: string, category: string, subca
   if (role === 'SHOES') return category === 'scarpe';
   if (role === 'BOTTOM') return category === 'P_Pantaloni' || category === 'conna';
   if (role === 'TOP') return category === 'camicie' ||
-    (category === 'M_Maglieria' && ['tshirt', 'top', 'polo', 'pullover', 'dolcevita', 'felpe'].includes(subcategory)) ||
+    (category === 'M_Maglieria' && ['tshirt', 'top', 'polo', 'pullover', 'dolcevita', 'felpe', 'maglieGilet', 'twinset'].includes(subcategory)) ||
     (category === 'ABC_Completi' && subcategory === 'body');
   if (role === 'DRESS') return (category === 'ABC_Completi' &&
       ['vestito_corto', 'vestito_midi', 'vestito_helter', 'tutine'].includes(subcategory)) ||
     (category === 'tute' && subcategory === 'tute_intere');
   if (role === 'OUTERWEAR') return category === 'cappotti' ||
-    (category === 'ABC_Completi' && subcategory === 'blazer') ||
-    (category === 'M_Maglieria' && subcategory === 'cardigan');
+    (category === 'ABC_Completi' && ['blazer','pancioptti'].includes(subcategory)) ||
+    (category === 'B_Blazer' && subcategory === 'Gilet') ||
+    (category === 'M_Maglieria' && ['cardigan','coprispalle'].includes(subcategory));
   return false;
 };
 
@@ -49,3 +50,53 @@ export const OUTFIT_ROLE_LABELS: Readonly<Record<string,string>> = {
   HEADWEAR: 'Cappelli e occhiali',
 };
 export const outfitRoleLabel = (role: string): string => OUTFIT_ROLE_LABELS[role] ?? role;
+
+// A canonical role describes the published product; a slot describes how it is worn.
+// Keep both independent so layered garments do not require a data migration.
+export const MAX_OUTFIT_PRODUCTS = 8;
+export interface OutfitSlotProduct {
+  role: string;
+  category: string;
+  subcategory?: string | null;
+}
+
+export const outfitCompatibilitySlot = ({ role, category, subcategory }: OutfitSlotProduct): string => {
+  if (role === 'TOP') return category === 'M_Maglieria' &&
+    ['pullover','dolcevita','felpe','maglieGilet','twinset'].includes(subcategory ?? '') ? 'MID_LAYER' : 'BASE_UPPER';
+  if (role === 'OUTERWEAR') {
+    if (category === 'M_Maglieria') return 'MID_LAYER';
+    if (subcategory === 'pancioptti' || subcategory === 'Gilet') return 'VEST';
+    if (category === 'ABC_Completi') return 'TAILORED';
+    return 'OUTERWEAR';
+  }
+  if (role === 'ACCESSORY') return ['cravatte','papillon'].includes(subcategory ?? '') ? 'NECKWEAR' : 'ACCESSORY:' + subcategory;
+  if (role === 'HEADWEAR') return 'HEADWEAR:' + subcategory;
+  return role;
+};
+
+export const missingOutfitBaseRoles = (products: readonly OutfitSlotProduct[]): string[] => {
+  const roles = new Set(products.map(product => product.role));
+  return (roles.has('DRESS') ? ['SHOES'] : ['TOP','BOTTOM','SHOES']).filter(role => !roles.has(role));
+};
+
+export const outfitCompatibilityError = (products: readonly OutfitSlotProduct[]): string | null => {
+  const slots = products.map(outfitCompatibilitySlot);
+  const duplicate = slots.find((slot, index) => slots.indexOf(slot) !== index);
+  if (duplicate) {
+    const labels: Record<string, string> = {
+      BASE_UPPER: 'camicia, t-shirt, polo o blusa', MID_LAYER: 'maglieria intermedia',
+      VEST: 'gilet sartoriale', TAILORED: 'blazer', OUTERWEAR: 'capospalla',
+      BOTTOM: 'pantaloni o gonna', DRESS: 'abito intero', SHOES: 'calzature',
+      BAG: 'borsa', NECKWEAR: 'cravatta o papillon',
+    };
+    return 'Hai già selezionato un capo dello stesso tipo o strato' +
+      (labels[duplicate] ? ' (' + labels[duplicate] + ')' : '') + '.';
+  }
+  if (slots.includes('DRESS') && (slots.includes('BASE_UPPER') || slots.includes('BOTTOM'))) {
+    return 'Un abito intero non può essere combinato con un altro capo base o pantaloni/gonna.';
+  }
+  if (products.length + missingOutfitBaseRoles(products).length > MAX_OUTFIT_PRODUCTS) {
+    return 'Lascia spazio ai capi essenziali mancanti: massimo 8 prodotti per outfit.';
+  }
+  return null;
+};

@@ -108,20 +108,21 @@
           {{ genericMode ? 'Scegli prodotti specifici' : 'Parti da categoria / sottocategoria / colore' }}
         </button>
         <ng-container *ngIf="!genericMode">
-        <p class="ai-preview__control-help">Seleziona fino a tre capi reali. Verrà generato un outfit che li comprende obbligatoriamente; gli altri capi saranno scelti dal catalogo.</p>
+        <p class="ai-preview__control-help">Seleziona fino a {{ maxAnchorProducts }} capi compatibili (inclusi i capi da completare). Verrà generato un outfit che li comprende obbligatoriamente; gli altri capi saranno scelti dal catalogo.</p>
         <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addAnchor()"
-          [disabled]="anchorPickerOpen || selectedAnchors.length >= 3">
+          [disabled]="anchorPickerOpen || selectedAnchors.length >= maxAnchorProducts">
           {{ anchorPickerOpen ? 'Selezione in corso…' : 'Scegli prodotto dal catalogo' }}
         </button>
+        <p *ngIf="selectedAnchors.length">{{ selectedAnchors.length }}/{{ maxAnchorProducts }} capi selezionati</p>
         <ul *ngIf="selectedAnchors.length" class="ai-preview__anchors">
           <li *ngFor="let anchor of selectedAnchors; let i = index">
-            <strong>{{ roleLabel(anchor.role) }}:</strong> {{ anchor.product.brand }} · {{ anchor.product.name }}
+            <strong>{{ anchorSlotLabel({role: anchor.role, category: anchor.product.category, subcategory: anchor.product.subcategory}) }}:</strong> {{ anchor.product.brand }} · {{ anchor.product.name }}
             <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAnchor(i)">Rimuovi</button>
           </li>
         </ul>
         </ng-container>
         <ng-container *ngIf="genericMode">
-          <p class="ai-preview__control-help">Descrivi fino a tre capi desiderati: il backend cercherà prodotti reali del catalogo e completerà l'outfit.</p>
+          <p class="ai-preview__control-help">Descrivi fino a {{ maxAnchorProducts }} capi compatibili: il backend cercherà prodotti reali del catalogo e completerà l'outfit.</p>
           <div class="ai-preview__anchor-options">
             <label>Categoria
               <select name="genericCategory" [ngModel]="genericCategory"
@@ -145,12 +146,12 @@
             </label>
           </div>
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addGenericAnchor()"
-            [disabled]="!genericCategory || !genericSubcategory || genericAnchors.length >= 3">
+            [disabled]="!genericCategory || !genericSubcategory || genericAnchors.length >= maxAnchorProducts">
             Aggiungi criterio
           </button>
           <ul *ngIf="genericAnchors.length" class="ai-preview__anchors">
             <li *ngFor="let item of genericAnchors; let i = index">
-              <strong>{{ roleLabel(item.role) }}:</strong>
+              <strong>{{ anchorSlotLabel(item) }}:</strong>
               {{ item.category }} / {{ item.subcategory }}{{ item.color ? ' / ' + item.color : '' }}
               <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeGenericAnchor(i)">Rimuovi</button>
             </li>
@@ -427,3 +428,4 @@
     <span>Usa i filtri qui sopra per creare il prossimo outfit o batch.</span>
   </div>
 </section>
+
