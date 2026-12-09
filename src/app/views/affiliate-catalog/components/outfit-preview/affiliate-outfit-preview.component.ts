@@ -19,12 +19,13 @@ import { PopUpService } from '../../../../core/popup/popup.service';
 import { OutfitReplacementPickerResult } from './outfit-replacement-picker.component';
 import { AiCreator } from '../../models/ai-creator.models';
 import { AffiliateCatalogService } from '../../services/affiliate-catalog.service';
-import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, accessoryRoleFromTaxonomy, isAllowedOutfitRoleProduct, outfitRoleLabel } from '../../models/outfit-accessory-roles';
+import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedOutfitRoleProduct, outfitRoleLabel, outfitCompatibilityError, outfitCompatibilitySlot, MAX_OUTFIT_PRODUCTS, OutfitSlotProduct } from '../../models/outfit-accessory-roles';
 import { AiOutfitCostEstimate, estimateAiOutfitCost } from '../../utils/ai-outfit-cost-estimate';
 import { AiOutfitDraftEditorComponent } from './ai-outfit-draft-editor.component';
 
 const EDITORIAL_PREVIEW_ISSUES: Readonly<Record<string, string>> = {
   MISSING_SHOES: 'Mancano scarpe in almeno uno degli outfit.',
+  INCOMPATIBLE_LAYERS: 'L’outfit contiene capi dello stesso strato o incompatibili.',
   MISSING_BASE: 'Un outfit non contiene una base completa (parte sopra e sotto, oppure abito).',
   ROLE_CATEGORY_MISMATCH: 'Un capo è stato assegnato a un ruolo incompatibile con la sua categoria.',
   OFFICE_SHORTS: 'Per l ufficio è stato scelto un pantalone corto non adatto.',
@@ -64,6 +65,7 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   private readonly affiliateCatalogService = inject(AffiliateCatalogService);
   private readonly popupService = inject(PopUpService);
 
+  readonly maxAnchorProducts = MAX_OUTFIT_PRODUCTS;
   readonly minOutfitCount = 1;
   readonly maxOutfitCount = 6;
   readonly fallbackAvatar = 'https://ionicframework.com/docs/img/demos/avatar.svg';
@@ -112,7 +114,7 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     BOTTOM: ['P_Pantaloni', 'conna'],
     DRESS: ['ABC_Completi', 'tute'],
     SHOES: ['scarpe'],
-    OUTERWEAR: ['cappotti', 'ABC_Completi', 'M_Maglieria'],
+    OUTERWEAR: ['cappotti', 'ABC_Completi', 'M_Maglieria', 'B_Blazer'],
     BAG: [ACCESSORY_CATEGORY],
     ACCESSORY: [ACCESSORY_CATEGORY],
     HEADWEAR: [ACCESSORY_CATEGORY],
@@ -168,32 +170,27 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   }
 
   genericRole(category: string, subcategory: string): string | null {
-    if (category === ACCESSORY_CATEGORY) return accessoryRoleFromTaxonomy(category, subcategory);
-    if (category === 'scarpe') return 'SHOES';
-    if (category === 'P_Pantaloni' || category === 'conna') return 'BOTTOM';
-    if (category === 'camicie') return 'TOP';
-    if (category === 'cappotti') return 'OUTERWEAR';
-    if (category === 'M_Maglieria') {
-      if (subcategory === 'cardigan') return 'OUTERWEAR';
-      if (['tshirt','top','polo','pullover','dolcevita','felpe'].includes(subcategory)) return 'TOP';
-    }
-    if (category === 'ABC_Completi') {
-      if (subcategory === 'blazer') return 'OUTERWEAR';
-      if (subcategory === 'body') return 'TOP';
-      if (['vestito_corto','vestito_midi','vestito_helter','tutine'].includes(subcategory)) return 'DRESS';
-    }
-    if (category === 'tute' && subcategory === 'tute_intere') return 'DRESS';
-    return null;
+    return this.anchorRoles.find(role => isAllowedOutfitRoleProduct(role, category, subcategory)) ?? null;
+  }
+
+  anchorSlotLabel(product: OutfitSlotProduct): string {
+    const labels: Record<string,string> = {
+      BASE_UPPER: 'Strato base', MID_LAYER: 'Strato intermedio', VEST: 'Gilet',
+      TAILORED: 'Blazer', OUTERWEAR: 'Capospalla',
+    };
+    return labels[outfitCompatibilitySlot(product)] ?? outfitRoleLabel(product.role);
   }
 
   addGenericAnchor(): void {
-    if (this.loading || !this.genericMode || this.genericAnchors.length >= 3 ||
+    if (this.loading || !this.genericMode || this.genericAnchors.length >= this.maxAnchorProducts ||
         !this.genericSubcategories.some(item => item.id === this.genericSubcategory)) return;
     const role = this.genericRole(this.genericCategory, this.genericSubcategory);
-    if (!role || this.genericAnchors.some(item => item.role === role)) {
-      this.error = 'Scegli una sottocategoria riconosciuta per un ruolo ancora libero.';
+    if (!role) {
+      this.error = 'Scegli una sottocategoria riconosciuta.';
       return;
     }
+    const conflict = outfitCompatibilityError([...this.genericAnchors, {role, category: this.genericCategory, subcategory: this.genericSubcategory}]);
+    if (conflict) { this.error = conflict; return; }
     this.genericAnchors.push({
       role, category:this.genericCategory, subcategory:this.genericSubcategory,
       ...(this.genericColor ? {color:this.genericColor} : {}),
@@ -210,7 +207,7 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
 
   addAnchor(): void {
     if (!this.anchorMode || this.genericMode || this.loading || this.anchorPickerOpen ||
-        this.selectedAnchors.length >= 3) return;
+        this.selectedAnchors.length >= this.maxAnchorProducts) return;
     const guid = `outfit-generator-anchor-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
     const gender = this.request.gender === 'WOMAN' ? 'D' : 'U';
     this.anchorPickerOpen = true;
@@ -227,12 +224,16 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
             product.enabledForApp === false ||
             this.selectedAnchors.some(item => item.product.id === product.id)) return;
         const role = this.anchorRoles.find(value =>
-          !this.selectedAnchors.some(item => item.role === value) &&
           isAllowedOutfitRoleProduct(value, product.category, product.subcategory ?? ''));
         if (!role) {
-          this.error = 'Questo capo non ha un ruolo compatibile disponibile nell’outfit.';
+          this.error = 'La categoria di questo capo non è ancora supportata nella generazione.';
           return;
         }
+        const conflict = outfitCompatibilityError([
+          ...this.selectedAnchors.map(item => ({role: item.role, category: item.product.category, subcategory: item.product.subcategory})),
+          {role, category: product.category, subcategory: product.subcategory},
+        ]);
+        if (conflict) { this.error = conflict; return; }
         this.selectedAnchors.push({ product, role });
         this.error = '';
       })
@@ -703,3 +704,4 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     return product.catalogProductId;
   }
 }
+
