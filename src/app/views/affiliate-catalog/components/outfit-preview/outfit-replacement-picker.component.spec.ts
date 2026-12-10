@@ -24,7 +24,11 @@ describe('OutfitReplacementPickerComponent', () => {
     service = jasmine.createSpyObj('AffiliateCatalogService',
       ['getProducts', 'getProductSubcategories', 'getOutfitColors', 'getProductCategories', 'getCurationCategories']);
     service.getProductSubcategories.and.returnValue(of(['jeans', 'jogger']));
-    service.getCurationCategories.and.returnValue(of([{ id: 'jeans', categoryName: 'Jeans' }]));
+    service.getCurationCategories.and.callFake((parent?: string) => of(
+      parent === undefined
+        ? [{ id: 'P_Pantaloni', categoryName: 'Pantaloni e jeans' }, { id: 'conna', categoryName: 'Gonne' }]
+        : parent === 'P_Pantaloni' ? [{ id: 'jeans', categoryName: 'Jeans' }] : [],
+    ));
     service.getOutfitColors.and.returnValue(of([{ id: 'BN', value: 'Blu navy' }]));
     service.getProducts.and.returnValue(of({
       data: [eligible, { ...eligible, id: 'already-used' }],
@@ -114,8 +118,8 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(service.getProductSubcategories).toHaveBeenCalledWith(undefined);
     const categoryColumn = picker.columns[0].data.find(col => col.dataField === 'category');
     expect(categoryColumn?.lista?.options).toEqual([
-      { value: 'ABC_Completi', label: 'ABC_Completi' },
-      { value: 'P_Pantaloni', label: 'P_Pantaloni' },
+      { value: 'ABC_Completi', label: 'Completi e abiti' },
+      { value: 'P_Pantaloni', label: 'Pantaloni e jeans' },
     ]);
     const page = await picker.loadPage({
       pageSize: 30, filters: [{ field: 'category', operator: 'eq', value: 'P_Pantaloni' }],
@@ -128,6 +132,66 @@ describe('OutfitReplacementPickerComponent', () => {
     await picker.loadPage({ pageSize: 30 });
     const query = service.getProducts.calls.mostRecent().args[0];
     expect(query?.category).toBeUndefined();
+  });
+
+  it('uses curated labels for all-category filters while preserving raw product IDs', async () => {
+    service.getProductCategories.and.returnValue(of(['conna', 'P_Pantaloni']));
+    service.getProductSubcategories.and.returnValue(of(['gonne_J', 'GCS', 'legacy', 'jeans', 'gonne_J']));
+    service.getCurationCategories.and.callFake((parent?: string) => of(
+      parent === undefined
+        ? [{ id: 'conna', categoryName: 'Gonne' }, { id: 'P_Pantaloni', categoryName: 'Pantaloni' }]
+        : parent === 'conna'
+          ? [{ id: 'gonne_J', categoryName: 'Gonne in jeans' }, { id: 'GCS', categoryName: 'Gonne corte' }]
+          : [{ id: 'jeans', categoryName: 'Jeans' }],
+    ));
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: [] };
+    picker.ngOnInit();
+    const columns = picker.columns[0].data;
+    expect(columns.find(col => col.dataField === 'category')?.lista?.options).toEqual([
+      { value: 'conna', label: 'Gonne' }, { value: 'P_Pantaloni', label: 'Pantaloni' },
+    ]);
+    const subcategory = columns.find(col => col.dataField === 'subcategory');
+    expect(subcategory?.lista?.displayExp).toBe('label');
+    expect(subcategory?.lista?.valueExp).toBe('value');
+    expect(subcategory?.lista?.options).toEqual([
+      { value: 'GCS', label: 'Gonne corte' }, { value: 'gonne_J', label: 'Gonne in jeans' },
+      { value: 'jeans', label: 'Jeans' }, { value: 'legacy', label: 'legacy' },
+    ]);
+    const skirt = { ...eligible, id: 'skirt', category: 'conna', subcategory: 'gonne_J' };
+    service.getProducts.and.returnValue(of({
+      data: [skirt], pagination: { hasMore: false, nextCursor: null },
+    }));
+    const page = await picker.loadPage({
+      pageSize: 30, filters: [
+        { field: 'category', operator: 'eq', value: 'conna' },
+        { field: 'subcategory', operator: 'eq', value: 'gonne_J' },
+      ],
+    });
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({
+      category: 'conna', subcategory: 'gonne_J',
+    }));
+    expect(page.items[0].subcategory).toBe('gonne_J');
+    const emitted: unknown[] = [];
+    picker.result.subscribe(value => emitted.push(value));
+    picker.selectRow({ name: 'onRowSelectionChange', data: page.items[0] });
+    expect(emitted).toEqual([{ name: 'selected', product: page.items[0] }]);
+  });
+
+  it('preserves filter IDs if a taxonomy request fails', () => {
+    service.getProductCategories.and.returnValue(of(['conna', 'P_Pantaloni']));
+    service.getProductSubcategories.and.returnValue(of(['gonne_J', 'jeans']));
+    service.getCurationCategories.and.callFake((parent?: string) =>
+      parent === 'conna' ? throwError(() => ({ status: 503 })) : of(
+        parent === undefined
+          ? [{ id: 'conna', categoryName: 'Gonne' }, { id: 'P_Pantaloni', categoryName: 'Pantaloni' }]
+          : [{ id: 'jeans', categoryName: 'Jeans' }],
+      ),
+    );
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: [] };
+    picker.ngOnInit();
+    expect(picker.loading).toBeFalse();
+    expect(picker.columns[0].data.find(col => col.dataField === 'subcategory')?.lista?.options)
+      .toEqual([{ value: 'gonne_J', label: 'gonne_J' }, { value: 'jeans', label: 'Jeans' }]);
   });
 
   it('opens replacement without category restrictions on rows or selection', async () => {
@@ -194,7 +258,7 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(picker.filterWarning).toContain('Filtro colori');
     expect(service.getCurationCategories).toHaveBeenCalledWith('P_Pantaloni');
     expect(picker.columns[0].data.find(column => column.dataField === 'subcategory')?.lista?.options)
-      .toEqual([{ value: 'jeans', label: 'jeans' }]);
+      .toEqual([{ value: 'jeans', label: 'Jeans' }]);
     expect(service.getProductCategories).not.toHaveBeenCalled();
     const page = await picker.loadPage({ pageSize: 30 });
     expect(page.items.map(item => item.id)).toEqual(['new-product']);
@@ -215,7 +279,7 @@ describe('OutfitReplacementPickerComponent', () => {
     picker.changeCategory('P_Pantaloni');
     expect(service.getProductSubcategories).toHaveBeenCalledWith('P_Pantaloni');
     expect(picker.columns[0].data.find(c => c.dataField === 'subcategory')?.lista?.options)
-      .toEqual([{ value: 'jeans', label: 'jeans' },
+      .toEqual([{ value: 'jeans', label: 'Jeans' },
         { value: 'short_donna', label: 'short_donna' }]);
     expect(picker.categoryDisplayName('P_Pantaloni')).toBe('Pantaloni e jeans');
     expect(picker.categoryDisplayName('conna')).toBe('Gonne');
@@ -236,7 +300,7 @@ describe('OutfitReplacementPickerComponent', () => {
     delayed.next(['gonne_midi']);
     delayed.complete();
     expect(picker.columns[0].data.find(c => c.dataField === 'subcategory')?.lista?.options)
-      .toEqual([{ value: 'jeans', label: 'jeans' }]);
+      .toEqual([{ value: 'jeans', label: 'Jeans' }]);
   });
 
   it('excludes a dress from TOP even when it shares the body category', async () => {
@@ -297,3 +361,4 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(emitted).toEqual([{ name: 'selected', product: eligible }]);
   });
 });
+

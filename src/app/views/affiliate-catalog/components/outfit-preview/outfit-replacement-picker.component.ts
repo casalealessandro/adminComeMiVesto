@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, OnInit, Output, ViewChild, inject } from '@angular/core';
-import { catchError, firstValueFrom, forkJoin, map, of, timeout } from 'rxjs';
+import { catchError, firstValueFrom, forkJoin, map, of, switchMap, timeout } from 'rxjs';
 import { ColData, Colonne, DataGridComponent, GridDataProvider, GridLoadRequest } from '../../../../core/public-api';
 import { CatalogProduct } from '../../models/affiliate-catalog.models';
 import { isAllowedOutfitRoleProduct, outfitRoleLabel } from '../../models/outfit-accessory-roles';
@@ -42,6 +42,33 @@ const column = (dataField: string, caption: string, width: number, type: ColData
   dataField, colWidth: width, colCaption: caption, edit: false, groupDataField: undefined,
 });
 
+interface PickerTaxonomyItem {
+  id: string;
+  categoryName: string;
+}
+
+const categoryFallbackLabels: Record<string, string> = {
+  P_Pantaloni: 'Pantaloni e jeans',
+  conna: 'Gonne',
+  ABC_Completi: 'Completi e abiti',
+  M_Maglieria: 'Maglieria',
+  A_Accessori: 'Accessori',
+  scarpe: 'Scarpe',
+  camicie: 'Camicie',
+  cappotti: 'Cappotti e giacche',
+  tute: 'Tute',
+};
+
+const taxonomyLabels = (items: readonly PickerTaxonomyItem[]): Map<string, string> =>
+  new Map(items.filter(item => item?.id && item.categoryName?.trim())
+    .map(item => [item.id, item.categoryName]));
+
+const taxonomyOptions = (
+  values: readonly string[], labels: ReadonlyMap<string, string>, fallback: Record<string, string> = {},
+): Array<{ value: string; label: string }> =>
+  [...new Set(values)].map(value => ({ value, label: labels.get(value) || fallback[value] || value }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'it') || a.value.localeCompare(b.value, 'it'));
+
 const listOptions = (options: Array<{ value: string; label: string }>): NonNullable<ColData['lista']> => ({
   options, valueExp: 'value', displayExp: 'label', multiple: false, remote: false, parent: null,
 });
@@ -53,6 +80,9 @@ export const buildReplacementPickerColumns = (
   subcategories: readonly string[],
   colors: ReadonlyArray<{ id: string; value: string }>,
   categories: readonly string[] = [],
+  categoryLabels: ReadonlyMap<string, string> = new Map(),
+  subcategoryLabels: ReadonlyMap<string, string> = new Map(),
+  fixedCategory?: string,
 ): Colonne[] => [{
   itemType: 'group', groupDataField: '', data: [
     { ...column('imagePreview', 'Immagine', 84, 'campoImg'), search: false },
@@ -60,7 +90,7 @@ export const buildReplacementPickerColumns = (
     {
       ...column('category', 'Categoria', 175, 'campoLista'),
       allowFiltering: categories.length > 0,
-      lista: listOptions(categories.map(value => ({ value, label: value }))),
+      lista: listOptions(taxonomyOptions(fixedCategory ? [fixedCategory] : categories, categoryLabels, categoryFallbackLabels)),
     },
     {
       ...column('styleLabel', 'Stile', 170, 'campoLista'),
@@ -70,7 +100,7 @@ export const buildReplacementPickerColumns = (
     {
       ...column('subcategory', 'Sottocategoria', 175, 'campoLista'),
       allowFiltering: true,
-      lista: listOptions(subcategories.map(value => ({ value, label: value }))),
+      lista: listOptions(taxonomyOptions(subcategories, subcategoryLabels)),
     },
     {
       ...column('normalizedColor', 'Colore', 135, 'campoLista'),
@@ -95,7 +125,7 @@ export const buildReplacementPickerColumns = (
           </select>
         </label>
         <ng-template #fixedCategory>
-          <span *ngIf="!itemData.allCategories">Categoria: <strong>{{ selectedCategory }}</strong></span>
+          <span *ngIf="!itemData.allCategories">Categoria: <strong>{{ categoryDisplayName(selectedCategory) }}</strong></span>
           <span *ngIf="itemData.allCategories">Tutte le categorie</span>
         </ng-template>
         <span>Genere: <strong>{{ itemData.gender === 'D' ? 'Donna' : 'Uomo' }}</strong></span>
@@ -184,19 +214,10 @@ export class OutfitReplacementPickerComponent implements OnInit {
   readonly roleLabel = outfitRoleLabel;
   private filterLoadId = 0;
 
+  private categoryLabels = new Map<string, string>();
+
   categoryDisplayName(category: string): string {
-    const labels: Record<string, string> = {
-      P_Pantaloni: 'Pantaloni e jeans',
-      conna: 'Gonne',
-      ABC_Completi: 'Completi e abiti',
-      M_Maglieria: 'Maglieria',
-      A_Accessori: 'Accessori',
-      scarpe: 'Scarpe',
-      camicie: 'Camicie',
-      cappotti: 'Cappotti e giacche',
-      tute: 'Tute',
-    };
-    return labels[category] ?? category;
+    return this.categoryLabels.get(category) || categoryFallbackLabels[category] || category;
   }
   provider?: GridDataProvider<OutfitReplacementRow>;
   loading = true;
@@ -223,21 +244,29 @@ export class OutfitReplacementPickerComponent implements OnInit {
     this.provider = undefined; // destroys the previous Core grid and its filters
     this.filterWarning = '';
 
+    // Resolve the curated names separately from the affiliate IDs. Keep the IDs
+    // as option values because the remote product API and outfit roles use them.
+    const readTaxonomy = (parent?: string) => this.catalog.getCurationCategories(parent).pipe(
+      timeout({ first: 6000 }),
+      catchError(() => of([] as PickerTaxonomyItem[])),
+    );
+    const roots$ = readTaxonomy();
+    const taxonomy$ = this.itemData.allCategories
+      ? roots$.pipe(switchMap(roots => {
+          const ids = [...new Set(roots.map(root => root.id).filter(Boolean))];
+          return ids.length
+            ? forkJoin(ids.map(id => readTaxonomy(id))).pipe(
+                map(groups => ({ roots, subcategories: groups.flat() })),
+              )
+            : of({ roots, subcategories: [] as PickerTaxonomyItem[] });
+        }))
+      : forkJoin({ roots: roots$, subcategories: readTaxonomy(category) });
+
     forkJoin({
+      taxonomy: taxonomy$,
       subcategories: this.catalog.getProductSubcategories(this.itemData.allCategories ? undefined : category).pipe(
         timeout({ first: 6000 }),
-        // The existing /gen/outfitCategories/:parentCategory is a small taxonomy
-        // lookup and provides a safe fallback if the affiliate metadata route fails.
-        catchError(() => this.itemData.allCategories ? of([] as string[]) : this.catalog.getCurationCategories(category).pipe(
-          timeout({ first: 6000 }),
-          map(items => items.map(item => item.id)),
-          catchError(() => {
-            if (loadId === this.filterLoadId) {
-              this.filterWarning = 'Sottocategorie non disponibili. Puoi cercare per nome.';
-            }
-            return of([] as string[]);
-          }),
-        )),
+        catchError(() => of(null)),
       ),
       categories: this.itemData.allCategories ? this.catalog.getProductCategories().pipe(
         timeout({ first: 6000 }),
@@ -258,17 +287,24 @@ export class OutfitReplacementPickerComponent implements OnInit {
         }),
       ),
     }).subscribe({
-      next: ({ subcategories, colors, categories }) => {
+      next: ({ taxonomy, subcategories, colors, categories }) => {
         if (loadId !== this.filterLoadId) return;
+        this.categoryLabels = taxonomyLabels(taxonomy.roots);
+        const subcategoryLabels = taxonomyLabels(taxonomy.subcategories);
+        if (subcategories === null && !taxonomy.subcategories.length) {
+          this.filterWarning = [this.filterWarning, 'Sottocategorie non disponibili. Puoi cercare per nome.']
+            .filter(Boolean).join(' ');
+        }
         const validSubcategories = [...new Set(
-          (Array.isArray(subcategories) ? subcategories : [])
+          (Array.isArray(subcategories) ? subcategories : taxonomy.subcategories.map(item => item.id))
             .filter((value): value is string => typeof value === 'string' && !!value.trim()),
         )].sort((a, b) => a.localeCompare(b));
         const validColors = (Array.isArray(colors) ? colors : [])
           .filter(item => item && item.id && item.value)
           .sort((a, b) => a.value.localeCompare(b.value));
         this.columns = buildReplacementPickerColumns(validSubcategories, validColors,
-          [...new Set(categories)].sort((a, b) => a.localeCompare(b)));
+          [...new Set(categories)], this.categoryLabels, subcategoryLabels,
+          this.itemData.allCategories ? undefined : category);
         this.provider = { load: (request) => this.loadPage(request) };
         this.loading = false;
       },
@@ -375,3 +411,4 @@ export class OutfitReplacementPickerComponent implements OnInit {
     this.result.emit({ name: 'selected', product });
   }
 }
+
