@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'src/app/views/affiliate-catalog/**'
+      - 'src/app/views/ai-outfit-generator/**'
+      - 'src/app/app-navigation.ts'
+      - 'src/app/layout/menu/menu.component.spec.ts'
       - 'src/app/app.routes.ts'
       - 'src/app/app-popup-components.ts'
       - 'src/app/auth.guard.ts'

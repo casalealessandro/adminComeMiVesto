@@ -24,7 +24,7 @@ import { AffiliateProductsComponent } from './views/affiliate-catalog/components
 import { AffiliateProductDetailComponent } from './views/affiliate-catalog/components/products/affiliate-product-detail.component';
 import { AffiliateSyncRunsComponent } from './views/affiliate-catalog/components/sync-runs/affiliate-sync-runs.component';
 import { AffiliateSyncRunDetailComponent } from './views/affiliate-catalog/components/sync-runs/affiliate-sync-run-detail.component';
-import { AffiliateOutfitPreviewComponent } from './views/affiliate-catalog/components/outfit-preview/affiliate-outfit-preview.component';
+import { AiOutfitGeneratorPageComponent } from './views/ai-outfit-generator/ai-outfit-generator-page.component';
 import { AffiliateAiCreatorsComponent } from './views/affiliate-catalog/components/ai-creators/affiliate-ai-creators.component';
 
 
@@ -40,6 +40,7 @@ export const routes:Routes = [
     { path: 'reports', component: ReportsComponent, canActivate:[authGuard]},
     { path: 'notifications', component: NotificationsComponent, canActivate:[authGuard]},
     { path: 'static-pages', component: StaticPagesComponent, canActivate:[authGuard]},
+    { path: 'ai-outfit-generator', component: AiOutfitGeneratorPageComponent, canActivate:[authGuard] },
     {
       path: 'affiliate-catalog',
       component: AffiliateCatalogComponent,
@@ -51,7 +52,7 @@ export const routes:Routes = [
         { path: 'mapping-rules', component: AffiliateMappingRulesComponent },
         { path: 'audit', component: AffiliateCatalogAuditComponent },
         { path: 'fashion-enrichment', component: AffiliateFashionEnrichmentComponent },
-        { path: 'outfit-preview', component: AffiliateOutfitPreviewComponent },
+        { path: 'outfit-preview', redirectTo: '/ai-outfit-generator', pathMatch: 'full' },
         { path: 'ai-creators', component: AffiliateAiCreatorsComponent },
         { path: 'products/:id', component: AffiliateProductDetailComponent },
         { path: 'products', component: AffiliateProductsComponent },

@@ -2,17 +2,17 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
-import { PopUpService } from '../../../../core/popup/popup.service';
-import { OutfitReplacementPickerResult } from './outfit-replacement-picker.component';
+import { PopUpService } from '../../core/popup/popup.service';
+import { OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
 import {
   AiOutfitDraft,
   AiOutfitDraftEditRequest,
   AiOutfitPreviewOccasion,
   AiOutfitPreviewOutfit,
-} from '../../models/affiliate-catalog-api.models';
-import { CatalogProduct } from '../../models/affiliate-catalog.models';
-import { AffiliateCatalogService } from '../../services/affiliate-catalog.service';
-import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedAccessoryProduct, outfitRoleLabel } from '../../models/outfit-accessory-roles';
+} from '../affiliate-catalog/models/affiliate-catalog-api.models';
+import { CatalogProduct } from '../affiliate-catalog/models/affiliate-catalog.models';
+import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate-catalog.service';
+import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedAccessoryProduct, outfitRoleLabel } from '../affiliate-catalog/models/outfit-accessory-roles';
 
 @Component({
   selector: 'app-ai-outfit-draft-editor',

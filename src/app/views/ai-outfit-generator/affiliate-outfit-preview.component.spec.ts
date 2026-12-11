@@ -2,9 +2,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AiOutfitDraftEditorComponent } from './ai-outfit-draft-editor.component';
 import { of, Subject, throwError } from 'rxjs';
-import { AffiliateCatalogService } from '../../services/affiliate-catalog.service';
-import { PopUpService } from '../../../../core/popup/popup.service';
-import { AiOutfitPreviewResult } from '../../models/affiliate-catalog-api.models';
+import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate-catalog.service';
+import { PopUpService } from '../../core/popup/popup.service';
+import { AiOutfitPreviewResult } from '../affiliate-catalog/models/affiliate-catalog-api.models';
 import { AffiliateOutfitPreviewComponent, describeAiOutfitPreviewError } from './affiliate-outfit-preview.component';
 
 const previewResult: AiOutfitPreviewResult = {

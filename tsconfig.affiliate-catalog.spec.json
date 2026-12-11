@@ -9,6 +9,8 @@
   },
   "include": [
     "src/app/views/affiliate-catalog/**/*.spec.ts",
+    "src/app/views/ai-outfit-generator/**/*.spec.ts",
+    "src/app/layout/menu/menu.component.spec.ts",
     "src/app/auth.guard.spec.ts",
     "src/**/*.d.ts"
   ]

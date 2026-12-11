@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
-import { AffiliateCatalogService } from '../../services/affiliate-catalog.service';
-import { PopUpService } from '../../../../core/popup/popup.service';
-import { AiOutfitPreviewOutfit } from '../../models/affiliate-catalog-api.models';
-import { CatalogProduct } from '../../models/affiliate-catalog.models';
+import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate-catalog.service';
+import { PopUpService } from '../../core/popup/popup.service';
+import { AiOutfitPreviewOutfit } from '../affiliate-catalog/models/affiliate-catalog-api.models';
+import { CatalogProduct } from '../affiliate-catalog/models/affiliate-catalog.models';
 import { AiOutfitDraftEditorComponent } from './ai-outfit-draft-editor.component';
-import { OutfitReplacementPickerResult } from './outfit-replacement-picker.component';
+import { OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
 
 describe('AI outfit draft replacement via Core popup', () => {
   let component: AiOutfitDraftEditorComponent;

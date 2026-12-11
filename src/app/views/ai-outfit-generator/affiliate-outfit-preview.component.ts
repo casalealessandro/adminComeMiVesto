@@ -12,15 +12,15 @@ import {
   AiOutfitPreviewSeason,
   AiOutfitPreviewStyle,
   AiOutfitPreviewGender,
-} from '../../models/affiliate-catalog-api.models';
-import { AiOutfitPublishRequest } from '../../models/ai-outfit-publish.models';
-import { AffiliateFeed, CatalogProduct } from '../../models/affiliate-catalog.models';
-import { PopUpService } from '../../../../core/popup/popup.service';
-import { OutfitReplacementPickerResult } from './outfit-replacement-picker.component';
-import { AiCreator } from '../../models/ai-creator.models';
-import { AffiliateCatalogService } from '../../services/affiliate-catalog.service';
-import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedOutfitRoleProduct, outfitRoleLabel, outfitCompatibilityError, outfitCompatibilitySlot, MAX_OUTFIT_PRODUCTS, OutfitSlotProduct } from '../../models/outfit-accessory-roles';
-import { AiOutfitCostEstimate, estimateAiOutfitCost } from '../../utils/ai-outfit-cost-estimate';
+} from '../affiliate-catalog/models/affiliate-catalog-api.models';
+import { AiOutfitPublishRequest } from '../affiliate-catalog/models/ai-outfit-publish.models';
+import { AffiliateFeed, CatalogProduct } from '../affiliate-catalog/models/affiliate-catalog.models';
+import { PopUpService } from '../../core/popup/popup.service';
+import { OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
+import { AiCreator } from '../affiliate-catalog/models/ai-creator.models';
+import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate-catalog.service';
+import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedOutfitRoleProduct, outfitRoleLabel, outfitCompatibilityError, outfitCompatibilitySlot, MAX_OUTFIT_PRODUCTS, OutfitSlotProduct } from '../affiliate-catalog/models/outfit-accessory-roles';
+import { AiOutfitCostEstimate, estimateAiOutfitCost } from '../affiliate-catalog/utils/ai-outfit-cost-estimate';
 import { AiOutfitDraftEditorComponent } from './ai-outfit-draft-editor.component';
 
 const EDITORIAL_PREVIEW_ISSUES: Readonly<Record<string, string>> = {

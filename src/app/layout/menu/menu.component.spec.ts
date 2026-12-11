@@ -25,7 +25,8 @@ describe('MenuComponent E.2 navigation boundary', () => {
         MenuService,
         { provide: NAVIGATION_ITEMS, useValue: comeMiVestoNavigation },
         provideRouter([
-          { path: 'dashboard', component: TestRouteComponent }
+          { path: 'dashboard', component: TestRouteComponent },
+          { path: 'ai-outfit-generator', component: TestRouteComponent }
         ])
       ]
     }).compileComponents();
@@ -44,9 +45,11 @@ describe('MenuComponent E.2 navigation boundary', () => {
       { path: 'utenti', label: 'Utenti Registrati', icon: 'mdi mdi-account-multiple-outline' },
       { path: 'form-list', label: 'Gestione form e viste', icon: 'mdi mdi-cog-outline' },
       { path: 'outfit-list', label: 'Lista outfit ', icon: 'mdi mdi-wardrobe-outline' },
+      { path: 'ai-outfit-generator', label: 'Generazione outfit AI', icon: 'mdi mdi-auto-fix' },
       { path: 'outfit-category', label: 'Lista categorie outfit ', icon: 'mdi mdi-wardrobe-outline' },
       { path: 'colors', label: 'Colori outfit', icon: 'mdi mdi-palette-outline' },
       { path: 'styles', label: 'Stili', icon: 'mdi mdi-wardrobe-outline' },
+      { path: 'occasions', label: 'Occasioni outfit', icon: 'mdi mdi-calendar-check-outline' },
       { path: 'reports', label: 'Segnalazioni', icon: 'mdi mdi-flag-outline' },
       { path: 'notifications', label: 'Notifiche', icon: 'mdi mdi-bell-outline' },
       { path: 'static-pages', label: 'Pagine statiche', icon: 'mdi mdi-file-document-outline' },
@@ -81,6 +84,15 @@ describe('MenuComponent E.2 navigation boundary', () => {
 
     expect(menuService.closeMenu).toHaveBeenCalled();
     expect(menuService.isOpenMenu()).toBeFalse();
+  });
+
+  it('activates the dedicated AI generator navigation entry', async () => {
+    await router.navigateByUrl('/ai-outfit-generator');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const active = fixture.nativeElement.querySelector('a.nav-link[aria-current="page"]');
+    expect(active?.getAttribute('aria-label')).toBe('Generazione outfit AI');
   });
 
   it('sets aria-current only on the active route', async () => {
