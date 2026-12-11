@@ -14,6 +14,8 @@ import { AffiliateOutfitPreviewComponent, describeAiOutfitPreviewError } from '.
 class InlinePickerStub {
   @Input() inline = false;
   @Input() itemData!: OutfitReplacementPickerContext;
+  @Input() selectedProductIds: readonly string[] = [];
+  @Output() removeSelected = new EventEmitter<string>();
   @Output() result = new EventEmitter<OutfitReplacementPickerResult>();
 }
 
@@ -162,6 +164,26 @@ describe('AffiliateOutfitPreviewComponent', () => {
     fixture.detectChanges();
     expect(component.selectedAnchors.length).toBe(0);
     expect(fixture.debugElement.query(By.directive(InlinePickerStub)).componentInstance.itemData.gender).toBe('D');
+  });
+
+  it('navigates the mobile flow without starting paid generation and shows selected euro total', () => {
+    const grid = fixture.debugElement.query(By.directive(InlinePickerStub)).componentInstance as InlinePickerStub;
+    const product = {
+      id: 'shirt', category: 'camicie', subcategory: 'camicie', active: true,
+      enabledForApp: true, genderTargets: ['U'], offerPrice: { amount: 35.5, currency: 'EUR' },
+    } as CatalogProduct;
+    grid.result.emit({ name: 'selected', product });
+    fixture.detectChanges();
+    expect(grid.selectedProductIds).toEqual(['shirt']);
+    expect(component.selectedAnchorTotal).toBe(35.5);
+    component.navigateMobile('create', 'settings');
+    component.navigateMobile('drafts');
+    component.navigateMobile('create', 'select');
+    expect(component.selectedAnchorIds).toEqual(['shirt']);
+    expect(service.generateOutfitPreview).not.toHaveBeenCalled();
+    grid.removeSelected.emit('shirt');
+    expect(component.selectedAnchorIds).toEqual([]);
+    expect(component.selectedAnchorTotal).toBeNull();
   });
 
   it('starts from the real baseline request and resolves program labels', () => {

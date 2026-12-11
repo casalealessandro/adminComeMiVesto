@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, OnInit, Input, Output, ViewChild, inject } from '@angular/core';
+import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Input, Output, ViewChild, inject } from '@angular/core';
 import { catchError, firstValueFrom, forkJoin, map, of, switchMap, timeout } from 'rxjs';
 import { ColData, Colonne, DataGridComponent, GridDataProvider, GridLoadRequest } from '../../../../core/public-api';
 import { CatalogProduct } from '../../models/affiliate-catalog.models';
@@ -131,8 +131,8 @@ export const buildReplacementPickerColumns = (
   standalone: true,
   imports: [CommonModule, DataGridComponent],
   template: `
-    <section class="outfit-product-picker" [attr.aria-label]="inline ? 'Scegli capi di partenza' : 'Seleziona un prodotto sostitutivo'">
-      <div class="outfit-product-picker__category">
+    <section class="outfit-product-picker" [class.outfit-product-picker--mobile]="mobile" [attr.aria-label]="inline ? 'Scegli capi di partenza' : 'Seleziona un prodotto sostitutivo'">
+      <div *ngIf="!mobile" class="outfit-product-picker__category">
         <label *ngIf="!itemData.allCategories && itemData.allowedCategories?.length; else fixedCategory" for="outfit-replacement-category">
           Categoria
           <select id="outfit-replacement-category" class="form-select form-select-sm"
@@ -154,10 +154,74 @@ export const buildReplacementPickerColumns = (
       <p *ngIf="loading" role="status">Caricamento filtri…</p>
       <p *ngIf="error" class="text-danger" role="alert">{{ error }}</p>
       <p *ngIf="filterWarning" class="small text-muted" role="status">{{ filterWarning }}</p>
+      <ng-container *ngIf="mobile && !loading && provider">
+        <div class="picker-mobile__toolbar">
+          <input #searchInput type="search" class="form-control" placeholder="Cerca un capo" aria-label="Cerca un capo"
+            [value]="mobileSearch" (input)="mobileSearch = searchInput.value"
+            (keydown.enter)="$event.preventDefault(); searchMobile()">
+          <button type="button" class="btn btn-outline-primary" (click)="searchMobile()">Cerca</button>
+          <button type="button" class="btn btn-outline-secondary" (click)="openMobileFilters(filterDialog)">
+            <span class="mdi mdi-filter-outline" aria-hidden="true"></span> Filtri{{ mobileFilterCount ? ' (' + mobileFilterCount + ')' : '' }}
+          </button>
+        </div>
+        <dialog #filterDialog class="picker-mobile__dialog" aria-labelledby="picker-filter-title">
+          <div class="picker-mobile__dialog-heading">
+            <strong id="picker-filter-title">Filtri catalogo</strong>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="filterDialog.close()">Chiudi</button>
+          </div>
+          <label *ngFor="let field of mobileFilterFields">
+            {{ field.label }}
+            <select class="form-select" [value]="mobileDraftFilters[field.key] || ''"
+              (change)="mobileDraftFilters[field.key] = $any($event.target).value">
+              <option value="">Tutti</option>
+              <option *ngFor="let option of mobileOptions(field.key)" [value]="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <div class="picker-mobile__dialog-actions">
+            <button type="button" class="btn btn-outline-secondary" (click)="mobileDraftFilters = {}">Azzera</button>
+            <button type="button" class="btn btn-primary" (click)="applyMobileFilters(filterDialog)">Applica filtri</button>
+          </div>
+        </dialog>
+        <div *ngIf="mobileFilterCount" class="picker-mobile__chips">
+          <ng-container *ngFor="let field of mobileFilterFields">
+            <button *ngIf="mobileFilters[field.key]" type="button" class="btn btn-sm btn-outline-secondary"
+              (click)="clearMobileFilter(field.key)" [attr.aria-label]="'Rimuovi filtro ' + field.label">
+              {{ mobileFilterLabel(field.key) }} ×
+            </button>
+          </ng-container>
+        </div>
+        <div class="picker-mobile__cards" aria-label="Prodotti del catalogo">
+          <button *ngFor="let row of mobileRows" type="button" class="picker-mobile__card"
+            [class.picker-mobile__card--selected]="selectedProductIds.includes(row.id)"
+            [attr.aria-pressed]="selectedProductIds.includes(row.id)" (click)="toggleMobileRow(row)">
+            <span class="picker-mobile__image">
+              <span class="small text-muted" aria-hidden="true">Immagine non disponibile</span>
+              <img *ngIf="row.imagePreview" [src]="row.imagePreview" alt="" loading="lazy"
+                (error)="hideBrokenImage($event)">
+            </span>
+            <span class="picker-mobile__name">{{ row.name }}</span>
+            <span class="small text-muted">{{ categoryDisplayName(row.category) }}</span>
+            <span class="small text-muted" *ngIf="row.styleLabel !== '—'">{{ row.styleLabel }}</span>
+            <span class="small text-muted" *ngIf="row.seasonLabel && row.seasonLabel !== '—'">{{ row.seasonLabel }}</span>
+            <strong>{{ row.priceLabel === '—' ? 'Prezzo non disponibile' : row.priceLabel }}</strong>
+            <span class="btn btn-sm" [class.btn-primary]="selectedProductIds.includes(row.id)"
+              [class.btn-outline-primary]="!selectedProductIds.includes(row.id)">
+              {{ selectedProductIds.includes(row.id) ? '✓ Selezionato' : '+ Aggiungi' }}
+            </span>
+          </button>
+        </div>
+        <p *ngIf="mobileError" class="text-danger" role="alert">{{ mobileError }}</p>
+        <div class="outfit-product-picker__paging" aria-live="polite">
+          <span>{{ mobileLoading ? 'Caricamento…' : mobileRows.length + ' prodotti caricati' }}</span>
+          <button *ngIf="mobileHasMore || mobileError" type="button" class="btn btn-sm btn-outline-primary"
+            [disabled]="mobileLoading" (click)="loadMobilePage(mobileHasMore)">{{ mobileError ? 'Riprova' : 'Carica altri prodotti' }}</button>
+        </div>
+        <p *ngIf="!mobileLoading && !mobileError && !mobileRows.length && !mobileHasMore" class="small text-muted">Nessun prodotto trovato. Modifica i filtri.</p>
+      </ng-container>
       <!-- ngFor destroys the old Core grid when the category changes, clearing
            its remote filters, selected row, cursor and pagination. -->
       <ng-container *ngFor="let activeCategory of [selectedCategory]">
-      <app-data-grid *ngIf="!loading && provider"
+      <app-data-grid *ngIf="!mobile && !loading && provider"
         #grid
         [idTable]="(inline ? 'outfit-generator-grid-' + itemData.gender : 'outfit-replacement-picker-grid-') + activeCategory"
         [colonne]="columns"
@@ -184,7 +248,7 @@ export const buildReplacementPickerColumns = (
         </button>
         <span *ngIf="!list.remoteHasMore && list.rowsData().length">Fine risultati</span>
       </div>
-      <p *ngIf="inline" class="small text-muted">Clicca una riga per aggiungere il capo. I filtri agiscono sul catalogo; con prezzo massimo vengono mostrate le offerte in euro.</p>
+      <p *ngIf="inline && !mobile" class="small text-muted">Clicca una riga per aggiungere il capo. I filtri agiscono sul catalogo; con prezzo massimo vengono mostrate le offerte in euro.</p>
       <p *ngIf="!inline" class="small text-muted">Usa il filtro Nome e i menu nelle intestazioni della griglia per cercare nel catalogo. Clicca una riga per scegliere il nuovo prodotto. La sostituzione viene salvata soltanto quando confermi le modifiche.</p>
       <button *ngIf="!inline" type="button" class="btn btn-outline-secondary" (click)="result.emit({ name: 'cancelled' })">Annulla</button>
     </section>
@@ -205,12 +269,43 @@ export const buildReplacementPickerColumns = (
       justify-content: space-between; gap: .5rem;
       font-size: .8rem; color: var(--bs-secondary-color, #6c757d);
     }
+    .picker-mobile__toolbar { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .picker-mobile__toolbar input { flex: 1 1 8rem; min-width: 0; width: auto; }
+    .picker-mobile__toolbar button { flex-shrink: 0; }
+    .picker-mobile__chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .picker-mobile__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .picker-mobile__card {
+      display: flex; flex-direction: column; gap: .3rem; padding: .5rem; text-align: left;
+      min-width: 0; border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .55rem;
+      background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #212529); overflow-wrap: anywhere;
+      font: inherit; font-size: .82rem;
+    }
+    .picker-mobile__card--selected { border-color: var(--bs-primary, #0d6efd); }
+    .picker-mobile__card .btn { margin-top: auto; width: 100%; }
+    .picker-mobile__image { display: grid; place-items: center; aspect-ratio: 1; width: 100%; overflow: hidden;
+      background: var(--bs-tertiary-bg, #f8f9fa); border-radius: .35rem; }
+    .picker-mobile__image > * { grid-area: 1 / 1; }
+    .picker-mobile__image img { background: var(--bs-tertiary-bg, #f8f9fa); width: 100%; height: 100%; object-fit: contain; }
+    .picker-mobile__name { font-weight: 600; }
+    .picker-mobile__dialog {
+      position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 85dvh;
+      padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); overflow-y: auto;
+      border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .9rem .9rem 0 0;
+      background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #212529);
+    }
+    .picker-mobile__dialog::backdrop { background: rgba(0,0,0,.4); }
+    .picker-mobile__dialog label { display: grid; gap: .25rem; margin-bottom: .65rem; }
+    .picker-mobile__dialog-heading, .picker-mobile__dialog-actions { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+    .picker-mobile__dialog-actions { margin-bottom: 0; }
+    @media (max-width: 767.98px) { .outfit-product-picker--mobile { padding: 0; } }
   `],
 })
-export class OutfitReplacementPickerComponent implements OnInit {
+export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
   private readonly catalog = inject(AffiliateCatalogService);
   @Input() inline = false;
   @Input() itemData: OutfitReplacementPickerContext = { category: '', gender: 'D', productIdsInOutfit: [] };
+  @Input() selectedProductIds: readonly string[] = [];
+  @Output() removeSelected = new EventEmitter<string>();
   @Output() result = new EventEmitter<OutfitReplacementPickerResult>();
   grid?: DataGridComponent<OutfitReplacementRow>;
   @ViewChild(DataGridComponent)
@@ -241,7 +336,112 @@ export class OutfitReplacementPickerComponent implements OnInit {
   loading = true;
   error = '';
 
+  mobile = false;
+  mobileRows: OutfitReplacementRow[] = [];
+  mobileSearch = '';
+  mobileFilters: Record<string, string> = {};
+  mobileDraftFilters: Record<string, string> = {};
+  mobileLoading = false;
+  mobileHasMore = false;
+  mobileError = '';
+  private mobileCursor?: string;
+  private mobileLoadId = 0;
+  private appliedMobileSearch = '';
+  readonly mobileFilterFields = [
+    { key: 'category', label: 'Categoria' }, { key: 'subcategory', label: 'Sottocategoria' },
+    { key: 'styleLabel', label: 'Stile' }, { key: 'seasonLabel', label: 'Stagione' },
+    { key: 'priceLabel', label: 'Prezzo massimo' }, { key: 'normalizedColor', label: 'Colore' },
+  ];
+
+  @HostListener('window:resize')
+  syncMobileLayout(): void {
+    const mobile = this.inline && typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches;
+    if (mobile === this.mobile) return;
+    this.mobile = mobile;
+    ++this.mobileLoadId;
+    this.mobileLoading = false;
+    if (mobile && this.provider) void this.loadMobilePage(false);
+  }
+
+  ngOnDestroy(): void {
+    ++this.filterLoadId;
+    ++this.mobileLoadId;
+  }
+
+  get mobileFilterCount(): number {
+    return Object.values(this.mobileFilters).filter(Boolean).length;
+  }
+
+  mobileOptions(field: string): Array<{ value: string; label: string }> {
+    const column = this.columns.flatMap(group => group.data ?? []).find(item => item.dataField === field);
+    return (column?.lista?.options ?? []) as Array<{ value: string; label: string }>;
+  }
+
+  mobileFilterLabel(field: string): string {
+    return this.mobileOptions(field).find(option => option.value === this.mobileFilters[field])?.label ?? this.mobileFilters[field];
+  }
+
+  openMobileFilters(dialog: HTMLDialogElement): void {
+    this.mobileDraftFilters = { ...this.mobileFilters };
+    dialog.showModal();
+  }
+
+  applyMobileFilters(dialog: HTMLDialogElement): void {
+    this.mobileFilters = { ...this.mobileDraftFilters };
+    dialog.close();
+    void this.loadMobilePage(false);
+  }
+
+  clearMobileFilter(field: string): void {
+    delete this.mobileFilters[field];
+    void this.loadMobilePage(false);
+  }
+
+  searchMobile(): void {
+    this.appliedMobileSearch = this.mobileSearch.trim();
+    void this.loadMobilePage(false);
+  }
+
+  async loadMobilePage(append: boolean): Promise<void> {
+    if (!this.provider || (append && (this.mobileLoading || !this.mobileHasMore))) return;
+    const id = ++this.mobileLoadId;
+    if (!append) {
+      this.mobileRows = [];
+      this.mobileCursor = undefined;
+      this.mobileHasMore = false;
+    }
+    this.mobileLoading = true;
+    this.mobileError = '';
+    try {
+      const filters: NonNullable<GridLoadRequest['filters']> = Object.entries(this.mobileFilters)
+        .filter(([, value]) => !!value).map(([field, value]) => ({ field, operator: 'eq', value }));
+      if (this.appliedMobileSearch) filters.push({ field: 'name', operator: 'contains', value: this.appliedMobileSearch });
+      const page = await this.loadPage({ pageSize: 30, filters, continuation: this.mobileCursor });
+      if (id !== this.mobileLoadId) return;
+      const seen = new Set(this.mobileRows.map(row => row.id));
+      this.mobileRows = [...this.mobileRows, ...page.items.filter(row => !seen.has(row.id))];
+      this.mobileHasMore = page.hasMore && !!page.continuation;
+      this.mobileCursor = page.continuation;
+    } catch {
+      if (id === this.mobileLoadId) this.mobileError = 'Impossibile caricare i prodotti. Riprova.';
+    } finally {
+      if (id === this.mobileLoadId) this.mobileLoading = false;
+    }
+  }
+
+  toggleMobileRow(row: OutfitReplacementRow): void {
+    if (this.selectedProductIds.includes(row.id)) this.removeSelected.emit(row.id);
+    else this.selectRow({ name: 'onRowSelectionChange', data: row });
+  }
+
+  hideBrokenImage(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    image.hidden = true;
+    image.style.display = 'none';
+  }
+
   ngOnInit(): void {
+    this.syncMobileLayout();
     this.selectedCategory = this.itemData.category ?? '';
     this.categoryOptions = [...new Set([
       ...(this.itemData.category ? [this.itemData.category] : []),
@@ -325,6 +525,7 @@ export class OutfitReplacementPickerComponent implements OnInit {
           this.itemData.allCategories ? undefined : category, this.inline);
         this.provider = { load: (request) => this.loadPage(request) };
         this.loading = false;
+        if (this.mobile) void this.loadMobilePage(false);
       },
       error: () => {
         if (loadId !== this.filterLoadId) return;
@@ -332,6 +533,7 @@ export class OutfitReplacementPickerComponent implements OnInit {
         this.provider = { load: (request) => this.loadPage(request) };
         this.filterWarning = 'Filtri non disponibili. Puoi cercare per nome.';
         this.loading = false;
+        if (this.mobile) void this.loadMobilePage(false);
       },
     });
   }

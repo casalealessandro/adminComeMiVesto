@@ -103,6 +103,37 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   genericColors: Array<{id: string; value: string}> = [];
   genericSubcategoriesLoading = false;
   readonly genericAnchors: Array<{role:string;category:string;subcategory:string;color?:string}> = [];
+  mobileSection: 'create' | 'drafts' = 'create';
+  mobileStep: 'select' | 'settings' | 'review' = 'select';
+
+  get selectedAnchorIds(): string[] { return this.selectedAnchors.map(item => item.product.id); }
+  get selectedAnchorTotal(): number | null {
+    if (!this.selectedAnchors.length || this.selectedAnchors.some(item => {
+      const offer = item.product.offerPrice;
+      return !offer || offer.currency !== 'EUR' || !Number.isFinite(offer.amount) || offer.amount < 0;
+    })) return null;
+    return this.selectedAnchors.reduce((sum, item) => sum + item.product.offerPrice!.amount, 0);
+  }
+  get mobileAnchorCount(): number { return this.genericMode ? this.genericAnchors.length : this.selectedAnchors.length; }
+
+  removeAnchorById(id: string): void {
+    const index = this.selectedAnchors.findIndex(item => item.product.id === id);
+    if (index >= 0) { this.removeAnchor(index); this.error = ''; }
+  }
+
+  navigateMobile(section: 'create' | 'drafts', step = this.mobileStep): void {
+    if (this.loading) return;
+    this.mobileSection = section;
+    this.mobileStep = step;
+    this.scrollMobileTop();
+  }
+
+  private scrollMobileTop(): void {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches) {
+      requestAnimationFrame(() => document.getElementById('ai-preview-title')?.scrollIntoView({ block: 'start' }));
+    }
+  }
+
   readonly selectedAnchors: Array<{ product: CatalogProduct; role: string }> = [];
   readonly roleLabel = outfitRoleLabel;
   readonly anchorRoles = ['TOP', 'BOTTOM', 'DRESS', 'SHOES', 'OUTERWEAR', ...ACCESSORY_ROLES];
@@ -330,6 +361,9 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   discardDraft(draft: AiOutfitDraft): void { this.discard(draft.outfit.draftId ? draft.outfit : { ...draft.outfit, draftId: draft.id }); }
 
   resumeDraft(draft: AiOutfitDraft): void {
+    this.mobileSection = 'create';
+    this.mobileStep = 'review';
+    this.scrollMobileTop();
     const result: AiOutfitPreviewResult = {
       generatedAt: draft.generatedAt,
       model: draft.model,
@@ -402,6 +436,9 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     }
 
     this.loading = true;
+    this.mobileSection = 'create';
+    this.mobileStep = 'review';
+    this.scrollMobileTop();
     this.error = '';
     this.result = null;
     this.resumedDraftId = null;

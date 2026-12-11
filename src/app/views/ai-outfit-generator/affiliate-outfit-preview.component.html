@@ -8,7 +8,22 @@
     </div>
   </header>
 
-  <section class="ai-preview__selection" aria-labelledby="anchor-selection-title">
+  <nav class="ai-preview__mobile-only ai-preview__mobile-tabs" aria-label="Generazione outfit">
+    <button type="button" class="btn" [class.btn-primary]="mobileSection === 'create'"
+      [class.btn-outline-primary]="mobileSection !== 'create'" [attr.aria-pressed]="mobileSection === 'create'"
+      [disabled]="loading" (click)="navigateMobile('create')">Crea outfit</button>
+    <button type="button" class="btn" [class.btn-primary]="mobileSection === 'drafts'"
+      [class.btn-outline-primary]="mobileSection !== 'drafts'" [attr.aria-pressed]="mobileSection === 'drafts'"
+      [disabled]="loading" (click)="navigateMobile('drafts')">Bozze ({{ pendingDrafts.length }})</button>
+  </nav>
+
+  <div class="ai-preview__mobile-only ai-preview__mobile-progress" *ngIf="mobileSection === 'create'">
+    <span [class.fw-bold]="mobileStep === 'select'">1. Capi</span>
+    <span [class.fw-bold]="mobileStep === 'settings'">2. Impostazioni</span>
+    <span [class.fw-bold]="mobileStep === 'review'">3. Preview</span>
+  </div>
+
+  <section class="ai-preview__selection" [class.ai-preview__mobile-hidden]="mobileSection !== 'create' || mobileStep !== 'select'" aria-labelledby="anchor-selection-title">
     <div class="ai-preview__selection-header">
       <div>
         <h3 id="anchor-selection-title">1. Scegli i capi di partenza</h3>
@@ -30,6 +45,7 @@
       <ng-container *ngFor="let gender of [request.gender]">
         <app-outfit-replacement-picker [inline]="true"
           [itemData]="{ allCategories: true, gender: gender === 'WOMAN' ? 'D' : 'U', productIdsInOutfit: [] }"
+          [selectedProductIds]="selectedAnchorIds" (removeSelected)="removeAnchorById($event)"
           (result)="selectAnchor($event)">
         </app-outfit-replacement-picker>
       </ng-container>
@@ -83,11 +99,25 @@
           <small>Se non ci sono prodotti idonei, la richiesta termina senza creare immagini AI.</small>
         </ng-container>
     </fieldset>
-    <p *ngIf="error" class="text-danger" role="alert">{{ error }}</p>
+    <p *ngIf="error" class="text-danger ai-preview__selection-error" role="alert">{{ error }}</p>
+    <div class="ai-preview__mobile-only ai-preview__mobile-continue">
+      <div>
+        <strong>{{ mobileAnchorCount }}/{{ maxAnchorProducts }} {{ genericMode ? 'criteri' : 'capi' }}</strong>
+        <small *ngIf="!genericMode && selectedAnchorTotal !== null">{{ selectedAnchorTotal | currency:'EUR':'symbol':'1.2-2' }}</small>
+        <small *ngIf="!genericMode && mobileAnchorCount && selectedAnchorTotal === null">Totale non disponibile</small>
+        <small *ngIf="!mobileAnchorCount">Generazione libera</small>
+        <small *ngIf="error" class="text-danger" role="alert">{{ error }}</small>
+      </div>
+      <button type="button" class="btn btn-primary" [disabled]="loading" (click)="navigateMobile('create', 'settings')">Continua</button>
+    </div>
   </section>
 
-  <h3 class="ai-preview__settings-heading">2. Impostazioni outfit</h3>
-  <form class="ai-preview__controls" (ngSubmit)="generate()">
+  <div class="ai-preview__mobile-only ai-preview__mobile-back" *ngIf="mobileSection === 'create' && mobileStep === 'settings'">
+    <button type="button" class="btn btn-outline-secondary" (click)="navigateMobile('create', 'select')">← Torna ai capi</button>
+    <small>{{ request.gender === 'WOMAN' ? 'Donna' : 'Uomo' }} · {{ mobileAnchorCount ? mobileAnchorCount + (genericMode ? ' criteri' : ' capi') : 'Generazione libera' }}</small>
+  </div>
+  <h3 class="ai-preview__settings-heading" [class.ai-preview__mobile-hidden]="mobileSection !== 'create' || mobileStep !== 'settings'">2. Impostazioni outfit</h3>
+  <form class="ai-preview__controls" [class.ai-preview__mobile-hidden]="mobileSection !== 'create' || mobileStep !== 'settings'" (ngSubmit)="generate()">
     <label>
       <span>Creator AI</span>
       <select name="creatorUid" [(ngModel)]="request.creatorUid" [disabled]="loading || creatorsLoading">
@@ -177,6 +207,10 @@
     </button>
   </form>
 
+  <div class="ai-preview__mobile-only ai-preview__mobile-back" *ngIf="mobileSection === 'create' && mobileStep === 'review' && !loading">
+    <button type="button" class="btn btn-outline-secondary" (click)="navigateMobile('create', 'settings')">← Impostazioni</button>
+    <button type="button" class="btn btn-outline-primary" (click)="navigateMobile('create', 'select')">Torna ai capi</button>
+  </div>
   <div class="ai-preview__loading" *ngIf="loading" role="status" aria-live="polite">
     <span class="mdi mdi-loading mdi-spin" aria-hidden="true"></span>
     <div>
@@ -186,12 +220,12 @@
     </div>
   </div>
 
-  <div class="ai-preview__error" *ngIf="error" role="alert">
+  <div class="ai-preview__error" [class.ai-preview__mobile-hidden]="mobileSection === 'create' && mobileStep === 'select'" *ngIf="error" role="alert">
     <span class="mdi mdi-alert-circle-outline" aria-hidden="true"></span>
     {{ error }}
   </div>
 
-  <section class="draft-queue" *ngIf="draftsLoading || pendingDrafts.length" aria-label="Outfit AI in attesa di approvazione">
+  <section class="draft-queue" [class.ai-preview__mobile-hidden]="mobileSection !== 'drafts'" *ngIf="draftsLoading || pendingDrafts.length" aria-label="Outfit AI in attesa di approvazione">
     <div class="draft-queue__heading">
       <div>
         <span class="draft-queue__eyebrow">Bozze salvate</span>
@@ -247,6 +281,7 @@
     </div>
   </section>
 
+  <div class="ai-preview__result-wrapper" [class.ai-preview__mobile-hidden]="mobileSection !== 'create' || mobileStep !== 'review'">
   <ng-container *ngIf="result as preview">
     <section class="usage-panel" *ngIf="!resumedDraftId" aria-label="Consumi generazione">
       <div class="usage-card usage-card--primary">
@@ -430,8 +465,16 @@
       </article>
     </section>
   </ng-container>
+    <div class="ai-preview__mobile-only" *ngIf="mobileSection === 'create' && mobileStep === 'review' && !loading && !error && !result">
+      <p class="text-muted">Nessuna preview da approvare.</p>
+    </div>
+  </div>
 
-  <div class="ai-preview__empty" *ngIf="!loading && !error && !result && !pendingDrafts.length && !draftsLoading">
+  <div class="ai-preview__mobile-only" *ngIf="mobileSection === 'drafts' && !pendingDrafts.length && !draftsLoading">
+    <p class="text-muted">Nessuna bozza da approvare.</p>
+    <button type="button" class="btn btn-outline-primary" (click)="loadDrafts()">Aggiorna</button>
+  </div>
+  <div class="ai-preview__empty ai-preview__desktop-only" *ngIf="!loading && !error && !result && !pendingDrafts.length && !draftsLoading">
     <span class="mdi mdi-account-tie-hat-outline" aria-hidden="true"></span>
     <strong>Nessuna preview da approvare</strong>
     <span>Usa i filtri qui sopra per creare il prossimo outfit o batch.</span>

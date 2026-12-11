@@ -44,6 +44,38 @@ describe('OutfitReplacementPickerComponent', () => {
     picker.ngOnInit();
   });
 
+  it('uses the same remote filters and cursor for the mobile catalog', async () => {
+    picker.inline = true;
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: [] };
+    picker.mobileFilters = { styleLabel: 'CASUAL', seasonLabel: 'WINTER', priceLabel: '50' };
+    service.getProducts.calls.reset();
+    await picker.loadMobilePage(false);
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({
+      gender: 'D', style: 'CASUAL', season: 'WINTER', maxPrice: 50, includePrice: true,
+    }));
+    expect(picker.mobileRows.length).toBe(2);
+    service.getProducts.and.returnValue(of({
+      data: [{ ...eligible, id: 'later' }], pagination: { hasMore: false, nextCursor: null },
+    }));
+    await picker.loadMobilePage(true);
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({ cursor: 'cursor-2' }));
+    expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product', 'already-used', 'later']);
+    expect(picker.mobileHasMore).toBeFalse();
+  });
+
+  it('emits add or remove for a mobile card without bypassing eligibility', () => {
+    const added = jasmine.createSpy('added');
+    const removed = jasmine.createSpy('removed');
+    picker.result.subscribe(added);
+    picker.removeSelected.subscribe(removed);
+    picker.toggleMobileRow(eligible);
+    expect(added).toHaveBeenCalledWith({ name: 'selected', product: eligible });
+    picker.selectedProductIds = [eligible.id];
+    picker.toggleMobileRow(eligible);
+    expect(removed).toHaveBeenCalledWith(eligible.id);
+    expect(added).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the Core grid image column and its native list/text filter metadata', () => {
     const columns = buildReplacementPickerColumns(['jeans', 'jogger'],
       [{ id: 'BN', value: 'Blu navy' }], ['P_Pantaloni'])[0].data;
