@@ -465,6 +465,8 @@ export interface FashionEnrichmentStatus {
 }
 
 export interface CatalogProduct {
+  /** Present only when the listing explicitly requests offer prices. */
+  offerPrice?: { amount: number; currency: string } | null;
   id: string;
   affiliateProgramId: string;
   merchantProductGroupId: string;
@@ -506,3 +508,4 @@ export interface AffiliateSyncRun {
   productsMissing: number;
   errors: string[];
 }
+

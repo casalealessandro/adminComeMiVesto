@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, OnInit, Output, ViewChild, inject } from '@angular/core';
+import { Component, EventEmitter, OnInit, Input, Output, ViewChild, inject } from '@angular/core';
 import { catchError, firstValueFrom, forkJoin, map, of, switchMap, timeout } from 'rxjs';
 import { ColData, Colonne, DataGridComponent, GridDataProvider, GridLoadRequest } from '../../../../core/public-api';
 import { CatalogProduct } from '../../models/affiliate-catalog.models';
@@ -27,6 +27,8 @@ export interface OutfitReplacementRow extends CatalogProduct {
   genderLabel: string;
   styleLabel: string;
   imagePreview: string;
+  seasonLabel?: string;
+  priceLabel?: string;
 }
 
 export const PICKER_STYLE_OPTIONS = [
@@ -36,6 +38,13 @@ export const PICKER_STYLE_OPTIONS = [
   { value: 'FESTIVAL', label: 'Festival' }, { value: 'CLASSIC', label: 'Classico' },
   { value: 'TRENDY', label: 'Trendy' }, { value: 'STREETWEAR', label: 'Streetwear' },
 ] as const;
+
+export const PICKER_SEASON_OPTIONS = [
+  { value: 'SPRING', label: 'Primavera' }, { value: 'SUMMER', label: 'Estate' },
+  { value: 'AUTUMN', label: 'Autunno' }, { value: 'WINTER', label: 'Inverno' },
+] as const;
+export const PICKER_PRICE_OPTIONS = [25, 50, 75, 100, 150, 200, 300, 500, 1000]
+  .map(price => ({ value: String(price), label: 'Fino a ' + price + ' €' }));
 
 const column = (dataField: string, caption: string, width: number, type: ColData['type'] = 'campo'): ColData => ({
   type, colVisible: true, allowEditing: false, allowFiltering: false,
@@ -83,6 +92,7 @@ export const buildReplacementPickerColumns = (
   categoryLabels: ReadonlyMap<string, string> = new Map(),
   subcategoryLabels: ReadonlyMap<string, string> = new Map(),
   fixedCategory?: string,
+  inline = false,
 ): Colonne[] => [{
   itemType: 'group', groupDataField: '', data: [
     { ...column('imagePreview', 'Immagine', 84, 'campoImg'), search: false },
@@ -102,6 +112,12 @@ export const buildReplacementPickerColumns = (
       allowFiltering: true,
       lista: listOptions(taxonomyOptions(subcategories, subcategoryLabels)),
     },
+    ...(inline ? [
+      { ...column('seasonLabel', 'Stagione', 150, 'campoLista'), allowFiltering: true,
+        lista: listOptions(PICKER_SEASON_OPTIONS.map(option => ({ ...option }))) },
+      { ...column('priceLabel', 'Prezzo', 135, 'campoLista'), allowFiltering: true,
+        lista: listOptions(PICKER_PRICE_OPTIONS) },
+    ] : []),
     {
       ...column('normalizedColor', 'Colore', 135, 'campoLista'),
       allowFiltering: true,
@@ -115,7 +131,7 @@ export const buildReplacementPickerColumns = (
   standalone: true,
   imports: [CommonModule, DataGridComponent],
   template: `
-    <section class="outfit-product-picker" aria-label="Seleziona un prodotto sostitutivo">
+    <section class="outfit-product-picker" [attr.aria-label]="inline ? 'Scegli capi di partenza' : 'Seleziona un prodotto sostitutivo'">
       <div class="outfit-product-picker__category">
         <label *ngIf="!itemData.allCategories && itemData.allowedCategories?.length; else fixedCategory" for="outfit-replacement-category">
           Categoria
@@ -143,7 +159,7 @@ export const buildReplacementPickerColumns = (
       <ng-container *ngFor="let activeCategory of [selectedCategory]">
       <app-data-grid *ngIf="!loading && provider"
         #grid
-        [idTable]="'outfit-replacement-picker-grid-' + activeCategory"
+        [idTable]="(inline ? 'outfit-generator-grid-' + itemData.gender : 'outfit-replacement-picker-grid-') + activeCategory"
         [colonne]="columns"
         [dataProvider]="provider"
         [remoteOperation]="true"
@@ -156,7 +172,7 @@ export const buildReplacementPickerColumns = (
         [showToolbarBottom]="false"
         [showFilter]="true"
         [isSearchable]="false"
-        [tableHeight]="480"
+        [tableHeight]="inline ? 420 : 480"
         (emittendSelectionRow)="selectRow($event)">
       </app-data-grid>
       </ng-container>
@@ -168,8 +184,9 @@ export const buildReplacementPickerColumns = (
         </button>
         <span *ngIf="!list.remoteHasMore && list.rowsData().length">Fine risultati</span>
       </div>
-      <p class="small text-muted">Usa il filtro Nome e i menu nelle intestazioni della griglia per cercare nel catalogo. Clicca una riga per scegliere il nuovo prodotto. La sostituzione viene salvata soltanto quando confermi le modifiche.</p>
-      <button type="button" class="btn btn-outline-secondary" (click)="result.emit({ name: 'cancelled' })">Annulla</button>
+      <p *ngIf="inline" class="small text-muted">Clicca una riga per aggiungere il capo. I filtri agiscono sul catalogo; con prezzo massimo vengono mostrate le offerte in euro.</p>
+      <p *ngIf="!inline" class="small text-muted">Usa il filtro Nome e i menu nelle intestazioni della griglia per cercare nel catalogo. Clicca una riga per scegliere il nuovo prodotto. La sostituzione viene salvata soltanto quando confermi le modifiche.</p>
+      <button *ngIf="!inline" type="button" class="btn btn-outline-secondary" (click)="result.emit({ name: 'cancelled' })">Annulla</button>
     </section>
   `,
   styles: [`
@@ -192,7 +209,8 @@ export const buildReplacementPickerColumns = (
 })
 export class OutfitReplacementPickerComponent implements OnInit {
   private readonly catalog = inject(AffiliateCatalogService);
-  itemData: OutfitReplacementPickerContext = { category: '', gender: 'D', productIdsInOutfit: [] };
+  @Input() inline = false;
+  @Input() itemData: OutfitReplacementPickerContext = { category: '', gender: 'D', productIdsInOutfit: [] };
   @Output() result = new EventEmitter<OutfitReplacementPickerResult>();
   grid?: DataGridComponent<OutfitReplacementRow>;
   @ViewChild(DataGridComponent)
@@ -304,13 +322,13 @@ export class OutfitReplacementPickerComponent implements OnInit {
           .sort((a, b) => a.value.localeCompare(b.value));
         this.columns = buildReplacementPickerColumns(validSubcategories, validColors,
           [...new Set(categories)], this.categoryLabels, subcategoryLabels,
-          this.itemData.allCategories ? undefined : category);
+          this.itemData.allCategories ? undefined : category, this.inline);
         this.provider = { load: (request) => this.loadPage(request) };
         this.loading = false;
       },
       error: () => {
         if (loadId !== this.filterLoadId) return;
-        this.columns = buildReplacementPickerColumns([], []);
+        this.columns = buildReplacementPickerColumns([], [], [], new Map(), new Map(), undefined, this.inline);
         this.provider = { load: (request) => this.loadPage(request) };
         this.filterWarning = 'Filtri non disponibili. Puoi cercare per nome.';
         this.loading = false;
@@ -343,6 +361,7 @@ export class OutfitReplacementPickerComponent implements OnInit {
     const permittedFilters: Record<string, string> = {
       name: 'contains', category: 'eq', styleLabel: 'eq',
       subcategory: 'eq', normalizedColor: 'eq',
+      ...(this.inline ? { seasonLabel: 'eq', priceLabel: 'eq' } : {}),
     };
     const filters = request.filters ?? [];
     if (filters.some(filter => permittedFilters[filter.field] !== filter.operator ||
@@ -362,6 +381,11 @@ export class OutfitReplacementPickerComponent implements OnInit {
       throw new Error('Usa il filtro Nome oppure la ricerca generale, non entrambi.');
     }
     const query = nameFilter ?? globalQuery;
+    const season = PICKER_SEASON_OPTIONS.find(option => option.value === filterValue('seasonLabel'))?.value;
+    const maxPrice = PICKER_PRICE_OPTIONS.find(option => option.value === filterValue('priceLabel'))?.value;
+    if ((filterValue('seasonLabel') && !season) || (filterValue('priceLabel') && !maxPrice)) {
+      throw new Error('Filtro stagione o prezzo non valido.');
+    }
     const page = await firstValueFrom(this.catalog.getProducts({
       limit: request.pageSize,
       ...(typeof request.continuation === 'string' ? { cursor: request.continuation } : {}),
@@ -372,6 +396,9 @@ export class OutfitReplacementPickerComponent implements OnInit {
       gender: this.itemData.gender,
       visibleInApp: true,
       activeOnly: true,
+      ...(this.inline ? { includePrice: true } : {}),
+      ...(season ? { season } : {}),
+      ...(maxPrice ? { maxPrice: Number(maxPrice) } : {}),
       ...(filterValue('subcategory') ? { subcategory: filterValue('subcategory') } : {}),
       ...(filterValue('styleLabel') ? { style: filterValue('styleLabel') } : {}),
       ...(filterValue('normalizedColor') ? { color: filterValue('normalizedColor') } : {}),
@@ -388,6 +415,14 @@ export class OutfitReplacementPickerComponent implements OnInit {
         genderLabel: product.genderTargets.map(code => code === 'D' ? 'Donna' : code === 'U' ? 'Uomo' : code).join(', '),
         styleLabel: product.fashionProfile?.styleAffinities?.map(code =>
           PICKER_STYLE_OPTIONS.find(option => option.value === code)?.label ?? code).join(', ') || '—',
+        ...(this.inline ? {
+          seasonLabel: PICKER_SEASON_OPTIONS.filter(option => product.fashionProfile?.seasons?.includes(option.value))
+            .map(option => option.label).join(', ') || '—',
+          priceLabel: product.offerPrice && Number.isFinite(product.offerPrice.amount)
+            ? product.offerPrice.amount.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              + ' ' + (product.offerPrice.currency === 'EUR' ? '€' : product.offerPrice.currency)
+            : '—',
+        } : {}),
         imagePreview: product.images?.find(image => typeof image === 'string' &&
           /^https:\/\//i.test(image.trim())) || '',
       }));
@@ -411,4 +446,5 @@ export class OutfitReplacementPickerComponent implements OnInit {
     this.result.emit({ name: 'selected', product });
   }
 }
+
 

@@ -90,6 +90,31 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(page.hasMore).toBeTrue();
   });
 
+  it('filters the inline starting grid remotely by season, style and maximum offer price', async () => {
+    picker.inline = true;
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: [] };
+    service.getProductCategories.and.returnValue(of(['P_Pantaloni']));
+    picker.ngOnInit();
+    expect(picker.columns[0].data.find(col => col.dataField === 'priceLabel')?.allowFiltering).toBeTrue();
+    expect(picker.columns[0].data.find(col => col.dataField === 'seasonLabel')?.allowFiltering).toBeTrue();
+    service.getProducts.and.returnValue(of({
+      data: [{ ...eligible, offerPrice: {amount: 49.9, currency: 'EUR'},
+        fashionProfile: { ...eligible.fashionProfile!, seasons: ['WINTER'] } }],
+      pagination: { hasMore: true, nextCursor: 'next' },
+    }));
+    const page = await picker.loadPage({ pageSize: 30, filters: [
+      {field: 'seasonLabel', operator: 'eq', value: 'WINTER'},
+      {field: 'styleLabel', operator: 'eq', value: 'CASUAL'},
+      {field: 'priceLabel', operator: 'eq', value: '50'},
+    ] });
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({
+      gender: 'D', season: 'WINTER', style: 'CASUAL', includePrice: true, maxPrice: 50,
+    }));
+    expect(page.items[0].seasonLabel).toBe('Inverno');
+    expect(page.items[0].priceLabel).toBe('49,90 €');
+    expect(page.continuation).toBe('next');
+  });
+
   it('keeps category and gender fixed in the request, not as grid filters', async () => {
     service.getProducts.calls.reset();
     await expectAsync(picker.loadPage({
@@ -361,4 +386,5 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(emitted).toEqual([{ name: 'selected', product: eligible }]);
   });
 });
+
 

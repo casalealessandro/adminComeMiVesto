@@ -39,6 +39,8 @@ export interface AffiliateProductCursorRequest extends AffiliateCursorRequest {
   style?: string;
   color?: string;
   season?: 'SPRING' | 'SUMMER' | 'AUTUMN' | 'WINTER';
+  includePrice?: boolean;
+  maxPrice?: number;
 }
 
 export type AffiliateProductUpdateInput = Partial<Pick<
@@ -354,3 +356,4 @@ export type AffiliateFeedUpdateInput = Partial<Pick<
   | 'rules'
   | 'rulesMapper'
 >>;
+

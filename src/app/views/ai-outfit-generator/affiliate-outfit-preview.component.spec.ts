@@ -1,3 +1,6 @@
+import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { OutfitReplacementPickerComponent, OutfitReplacementPickerContext, OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
+import { CatalogProduct } from '../affiliate-catalog/models/affiliate-catalog.models';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AiOutfitDraftEditorComponent } from './ai-outfit-draft-editor.component';
@@ -6,6 +9,13 @@ import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate
 import { PopUpService } from '../../core/popup/popup.service';
 import { AiOutfitPreviewResult } from '../affiliate-catalog/models/affiliate-catalog-api.models';
 import { AffiliateOutfitPreviewComponent, describeAiOutfitPreviewError } from './affiliate-outfit-preview.component';
+
+@Component({ selector: 'app-outfit-replacement-picker', standalone: true, template: '' })
+class InlinePickerStub {
+  @Input() inline = false;
+  @Input() itemData!: OutfitReplacementPickerContext;
+  @Output() result = new EventEmitter<OutfitReplacementPickerResult>();
+}
 
 const previewResult: AiOutfitPreviewResult = {
   generatedAt: 1000,
@@ -119,11 +129,39 @@ describe('AffiliateOutfitPreviewComponent', () => {
         { provide: AffiliateCatalogService, useValue: service },
         { provide: PopUpService, useValue: jasmine.createSpyObj('PopUpService', ['setNewPopUp', 'getOutputComponent', 'destroyCurrentOpenPopUpByGuid']) },
       ],
+    }).overrideComponent(AffiliateOutfitPreviewComponent, {
+      remove: { imports: [OutfitReplacementPickerComponent] },
+      add: { imports: [InlinePickerStub] },
     }).compileComponents();
 
     fixture = TestBed.createComponent(AffiliateOutfitPreviewComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('shows the product grid initially, adds compatible items, and sends their IDs on Generate only', () => {
+    const grid = fixture.debugElement.query(By.directive(InlinePickerStub)).componentInstance as InlinePickerStub;
+    expect(grid.inline).toBeTrue();
+    expect(grid.itemData.gender).toBe('U');
+    const product = (id: string, category: string, subcategory: string) => ({
+      id, category, subcategory, active: true, enabledForApp: true, genderTargets: ['U'],
+    } as CatalogProduct);
+    grid.result.emit({ name: 'selected', product: product('shirt', 'camicie', 'camicie') });
+    grid.result.emit({ name: 'selected', product: product('sweater', 'M_Maglieria', 'pullover') });
+    grid.result.emit({ name: 'selected', product: product('second-shirt', 'camicie', 'camicie') });
+    expect(component.selectedAnchors.map(item => item.product.id)).toEqual(['shirt', 'sweater']);
+    expect(service.generateOutfitPreview).not.toHaveBeenCalled();
+    component.generate();
+    expect(service.generateOutfitPreview).toHaveBeenCalledWith(jasmine.objectContaining({
+      count: 1, anchorProducts: [
+        jasmine.objectContaining({ catalogProductId: 'shirt' }),
+        jasmine.objectContaining({ catalogProductId: 'sweater' }),
+      ],
+    }));
+    component.onGenderChange('WOMAN');
+    fixture.detectChanges();
+    expect(component.selectedAnchors.length).toBe(0);
+    expect(fixture.debugElement.query(By.directive(InlinePickerStub)).componentInstance.itemData.gender).toBe('D');
   });
 
   it('starts from the real baseline request and resolves program labels', () => {
@@ -457,3 +495,4 @@ describe('AffiliateOutfitPreviewComponent', () => {
   });
 
 });
+

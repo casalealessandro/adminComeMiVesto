@@ -588,6 +588,8 @@ export class AffiliateCatalogService {
     if (request?.season) {
       params = params.set('season', request.season);
     }
+    if (request?.includePrice) params = params.set('includePrice', 'true');
+    if (request?.maxPrice !== undefined) params = params.set('maxPrice', String(request.maxPrice));
     if (request?.affiliateProgramId) {
       params = params.set('affiliateProgramId', request.affiliateProgramId);
     }
@@ -622,3 +624,4 @@ export class AffiliateCatalogService {
     return params;
   }
 }
+

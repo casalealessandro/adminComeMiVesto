@@ -8,14 +8,86 @@
     </div>
   </header>
 
-  <form class="ai-preview__controls" (ngSubmit)="generate()">
-    <label>
-      <span>Genere</span>
-      <select name="gender" [ngModel]="request.gender" (ngModelChange)="onGenderChange($event)" [disabled]="loading">
-        <option *ngFor="let option of genderOptions" [ngValue]="option.value">{{ option.label }}</option>
-      </select>
-    </label>
+  <section class="ai-preview__selection" aria-labelledby="anchor-selection-title">
+    <div class="ai-preview__selection-header">
+      <div>
+        <h3 id="anchor-selection-title">1. Scegli i capi di partenza</h3>
+        <p class="ai-preview__control-help">Seleziona fino a {{ maxAnchorProducts }} capi compatibili. L'AI completerà il look rispettando la tua scelta.</p>
+      </div>
+      <div class="btn-group" role="group" aria-label="Genere dei capi">
+        <button *ngFor="let option of genderOptions" type="button" class="btn"
+          [class.btn-primary]="request.gender === option.value" [class.btn-outline-primary]="request.gender !== option.value"
+          [attr.aria-pressed]="request.gender === option.value" [disabled]="loading"
+          (click)="onGenderChange(option.value)">{{ option.label }}</button>
+      </div>
+    </div>
+    <div class="ai-preview__selection-header">
+      <strong>{{ genericMode ? 'Criteri di partenza' : 'Prodotti del catalogo' }}</strong>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="loading"
+        (click)="toggleGenericMode()">{{ genericMode ? 'Torna ai prodotti' : 'Parti da categoria / sottocategoria / colore' }}</button>
+    </div>
+    <fieldset *ngIf="!genericMode" [disabled]="loading" class="ai-preview__product-grid">
+      <ng-container *ngFor="let gender of [request.gender]">
+        <app-outfit-replacement-picker [inline]="true"
+          [itemData]="{ allCategories: true, gender: gender === 'WOMAN' ? 'D' : 'U', productIdsInOutfit: [] }"
+          (result)="selectAnchor($event)">
+        </app-outfit-replacement-picker>
+      </ng-container>
+    </fieldset>
+    <div *ngIf="!genericMode" class="ai-preview__selected">
+      <p *ngIf="!selectedAnchors.length">Nessun capo selezionato: puoi anche generare liberamente.</p>
+        <p *ngIf="selectedAnchors.length">{{ selectedAnchors.length }}/{{ maxAnchorProducts }} capi selezionati</p>
+        <ul *ngIf="selectedAnchors.length" class="ai-preview__anchors">
+          <li *ngFor="let anchor of selectedAnchors; let i = index">
+            <strong>{{ anchorSlotLabel({role: anchor.role, category: anchor.product.category, subcategory: anchor.product.subcategory}) }}:</strong> {{ anchor.product.brand }} · {{ anchor.product.name }}
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAnchor(i)" [disabled]="loading">Rimuovi</button>
+          </li>
+        </ul>
+    </div>
+    <fieldset *ngIf="genericMode" [disabled]="loading">
+        <ng-container *ngIf="genericMode">
+          <p class="ai-preview__control-help">Descrivi fino a {{ maxAnchorProducts }} capi compatibili: il backend cercherà prodotti reali del catalogo e completerà l'outfit.</p>
+          <div class="ai-preview__anchor-options">
+            <label>Categoria
+              <select name="genericCategory" [ngModel]="genericCategory"
+                (ngModelChange)="onGenericCategoryChange($event)">
+                <option value="">Seleziona categoria</option>
+                <option *ngFor="let category of anchorCategories" [value]="category">{{ category }}</option>
+              </select>
+            </label>
+            <label>Sottocategoria
+              <select name="genericSubcategory" [(ngModel)]="genericSubcategory"
+                [disabled]="genericSubcategoriesLoading || !genericCategory">
+                <option value="">Seleziona sottocategoria</option>
+                <option *ngFor="let item of genericSubcategories" [value]="item.id">{{ item.categoryName }}</option>
+              </select>
+            </label>
+            <label>Colore (opzionale)
+              <select name="genericColor" [(ngModel)]="genericColor">
+                <option value="">Qualsiasi colore</option>
+                <option *ngFor="let item of genericColors" [value]="item.id">{{ item.value }}</option>
+              </select>
+            </label>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addGenericAnchor()"
+            [disabled]="!genericCategory || !genericSubcategory || genericAnchors.length >= maxAnchorProducts">
+            Aggiungi criterio
+          </button>
+          <ul *ngIf="genericAnchors.length" class="ai-preview__anchors">
+            <li *ngFor="let item of genericAnchors; let i = index">
+              <strong>{{ anchorSlotLabel(item) }}:</strong>
+              {{ item.category }} / {{ item.subcategory }}{{ item.color ? ' / ' + item.color : '' }}
+              <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeGenericAnchor(i)">Rimuovi</button>
+            </li>
+          </ul>
+          <small>Se non ci sono prodotti idonei, la richiesta termina senza creare immagini AI.</small>
+        </ng-container>
+    </fieldset>
+    <p *ngIf="error" class="text-danger" role="alert">{{ error }}</p>
+  </section>
 
+  <h3 class="ai-preview__settings-heading">2. Impostazioni outfit</h3>
+  <form class="ai-preview__controls" (ngSubmit)="generate()">
     <label>
       <span>Creator AI</span>
       <select name="creatorUid" [(ngModel)]="request.creatorUid" [disabled]="loading || creatorsLoading">
@@ -87,7 +159,7 @@
       <input
         type="number"
         name="outfitCount"
-        [(ngModel)]="outfitCount"
+        [ngModel]="anchorMode ? 1 : outfitCount" (ngModelChange)="outfitCount = $event"
         [min]="minOutfitCount"
         [max]="maxOutfitCount"
         step="1"
@@ -95,73 +167,10 @@
         inputmode="numeric"
         [disabled]="loading || anchorMode"
         aria-describedby="outfit-count-help">
-      <small id="outfit-count-help" class="ai-preview__count-help">Da {{ minOutfitCount }} a {{ maxOutfitCount }}</small>
+      <small id="outfit-count-help" class="ai-preview__count-help">{{ anchorMode ? 'Un outfit con i capi scelti' : 'Da ' + minOutfitCount + ' a ' + maxOutfitCount }}</small>
     </label>
 
-    <fieldset class="ai-preview__anchor-selector" [disabled]="loading">
-      <legend>Capo di partenza (opzionale)</legend>
-      <button type="button" class="btn btn-sm btn-outline-primary" (click)="toggleAnchorMode()">
-        {{ anchorMode ? 'Torna alla generazione libera' : 'Genera a partire da prodotti' }}
-      </button>
-      <ng-container *ngIf="anchorMode">
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleGenericMode()">
-          {{ genericMode ? 'Scegli prodotti specifici' : 'Parti da categoria / sottocategoria / colore' }}
-        </button>
-        <ng-container *ngIf="!genericMode">
-        <p class="ai-preview__control-help">Seleziona fino a {{ maxAnchorProducts }} capi compatibili (inclusi i capi da completare). Verrà generato un outfit che li comprende obbligatoriamente; gli altri capi saranno scelti dal catalogo.</p>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addAnchor()"
-          [disabled]="anchorPickerOpen || selectedAnchors.length >= maxAnchorProducts">
-          {{ anchorPickerOpen ? 'Selezione in corso…' : 'Scegli prodotto dal catalogo' }}
-        </button>
-        <p *ngIf="selectedAnchors.length">{{ selectedAnchors.length }}/{{ maxAnchorProducts }} capi selezionati</p>
-        <ul *ngIf="selectedAnchors.length" class="ai-preview__anchors">
-          <li *ngFor="let anchor of selectedAnchors; let i = index">
-            <strong>{{ anchorSlotLabel({role: anchor.role, category: anchor.product.category, subcategory: anchor.product.subcategory}) }}:</strong> {{ anchor.product.brand }} · {{ anchor.product.name }}
-            <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAnchor(i)">Rimuovi</button>
-          </li>
-        </ul>
-        </ng-container>
-        <ng-container *ngIf="genericMode">
-          <p class="ai-preview__control-help">Descrivi fino a {{ maxAnchorProducts }} capi compatibili: il backend cercherà prodotti reali del catalogo e completerà l'outfit.</p>
-          <div class="ai-preview__anchor-options">
-            <label>Categoria
-              <select name="genericCategory" [ngModel]="genericCategory"
-                (ngModelChange)="onGenericCategoryChange($event)">
-                <option value="">Seleziona categoria</option>
-                <option *ngFor="let category of anchorCategories" [value]="category">{{ category }}</option>
-              </select>
-            </label>
-            <label>Sottocategoria
-              <select name="genericSubcategory" [(ngModel)]="genericSubcategory"
-                [disabled]="genericSubcategoriesLoading || !genericCategory">
-                <option value="">Seleziona sottocategoria</option>
-                <option *ngFor="let item of genericSubcategories" [value]="item.id">{{ item.categoryName }}</option>
-              </select>
-            </label>
-            <label>Colore (opzionale)
-              <select name="genericColor" [(ngModel)]="genericColor">
-                <option value="">Qualsiasi colore</option>
-                <option *ngFor="let item of genericColors" [value]="item.id">{{ item.value }}</option>
-              </select>
-            </label>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addGenericAnchor()"
-            [disabled]="!genericCategory || !genericSubcategory || genericAnchors.length >= maxAnchorProducts">
-            Aggiungi criterio
-          </button>
-          <ul *ngIf="genericAnchors.length" class="ai-preview__anchors">
-            <li *ngFor="let item of genericAnchors; let i = index">
-              <strong>{{ anchorSlotLabel(item) }}:</strong>
-              {{ item.category }} / {{ item.subcategory }}{{ item.color ? ' / ' + item.color : '' }}
-              <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeGenericAnchor(i)">Rimuovi</button>
-            </li>
-          </ul>
-          <small>Se non ci sono prodotti idonei, la richiesta termina senza creare immagini AI.</small>
-        </ng-container>
-        <small>La generazione AI è a pagamento e parte soltanto premendo Genera.</small>
-      </ng-container>
-    </fieldset>
-
+    <small class="ai-preview__control-help">La generazione AI è a pagamento e parte soltanto premendo Genera.</small>
     <button type="submit" class="ai-preview__generate" [disabled]="loading">
       <span class="mdi" [class.mdi-loading]="loading" [class.mdi-spin]="loading" [class.mdi-auto-fix]="!loading" aria-hidden="true"></span>
       {{ loading ? 'Generazione in corso…' : 'Genera ' + (anchorMode ? 1 : outfitCount) + ' outfit' }}
@@ -428,4 +437,5 @@
     <span>Usa i filtri qui sopra per creare il prossimo outfit o batch.</span>
   </div>
 </section>
+
 

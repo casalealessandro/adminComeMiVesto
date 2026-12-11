@@ -15,8 +15,7 @@ import {
 } from '../affiliate-catalog/models/affiliate-catalog-api.models';
 import { AiOutfitPublishRequest } from '../affiliate-catalog/models/ai-outfit-publish.models';
 import { AffiliateFeed, CatalogProduct } from '../affiliate-catalog/models/affiliate-catalog.models';
-import { PopUpService } from '../../core/popup/popup.service';
-import { OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
+import { OutfitReplacementPickerComponent, OutfitReplacementPickerResult } from '../affiliate-catalog/components/outfit-preview/outfit-replacement-picker.component';
 import { AiCreator } from '../affiliate-catalog/models/ai-creator.models';
 import { AffiliateCatalogService } from '../affiliate-catalog/services/affiliate-catalog.service';
 import { ACCESSORY_CATEGORY, ACCESSORY_ROLES, isAllowedOutfitRoleProduct, outfitRoleLabel, outfitCompatibilityError, outfitCompatibilitySlot, MAX_OUTFIT_PRODUCTS, OutfitSlotProduct } from '../affiliate-catalog/models/outfit-accessory-roles';
@@ -57,13 +56,12 @@ interface SelectOption<T extends string> {
 @Component({
   selector: 'app-affiliate-outfit-preview',
   standalone: true,
-  imports: [CommonModule, FormsModule, AiOutfitDraftEditorComponent],
+  imports: [CommonModule, FormsModule, AiOutfitDraftEditorComponent, OutfitReplacementPickerComponent],
   templateUrl: './affiliate-outfit-preview.component.html',
   styleUrls: ['./affiliate-outfit-preview.component.scss', './affiliate-outfit-publish.scss', './affiliate-outfit-count.scss'],
 })
 export class AffiliateOutfitPreviewComponent implements OnInit {
   private readonly affiliateCatalogService = inject(AffiliateCatalogService);
-  private readonly popupService = inject(PopUpService);
 
   readonly maxAnchorProducts = MAX_OUTFIT_PRODUCTS;
   readonly minOutfitCount = 1;
@@ -94,10 +92,9 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   outfitCount = 3;
   maxTotalPrice: number | null = null;
 
-  anchorMode = false;
+  get anchorMode(): boolean { return this.genericMode ? this.genericAnchors.length > 0 : this.selectedAnchors.length > 0; }
   anchorCategories: string[] = [];
   anchorsLoading = false;
-  anchorPickerOpen = false;
   genericMode = false;
   genericCategory = '';
   genericSubcategory = '';
@@ -120,16 +117,16 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     HEADWEAR: [ACCESSORY_CATEGORY],
   };
 
-  toggleAnchorMode(): void {
+  toggleGenericMode(): void {
     if (this.loading) return;
-    this.anchorMode = !this.anchorMode;
-    this.genericMode = false;
-    this.genericAnchors.splice(0);
-    delete this.request.anchorConstraints;
-    delete this.request.anchorProducts;
+    this.genericMode = !this.genericMode;
     this.selectedAnchors.splice(0);
-    if (this.anchorMode) {
-      this.outfitCount = 1;
+    this.genericAnchors.splice(0);
+    this.genericCategory = '';
+    this.genericSubcategory = '';
+    this.genericColor = '';
+    this.error = '';
+    if (this.genericMode) {
       this.anchorsLoading = true;
       this.affiliateCatalogService.getProductCategories()
         .pipe(finalize(() => this.anchorsLoading = false))
@@ -137,18 +134,7 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
           next: values => this.anchorCategories = values,
           error: () => this.error = 'Impossibile caricare le categorie del catalogo.',
         });
-    }
-  }
-  toggleGenericMode(): void {
-    if (this.loading || !this.anchorMode) return;
-    this.genericMode = !this.genericMode;
-    this.selectedAnchors.splice(0);
-    this.genericAnchors.splice(0);
-    this.genericCategory = '';
-    this.genericSubcategory = '';
-    this.genericColor = '';
-    if (this.genericMode && !this.genericColors.length) {
-      this.affiliateCatalogService.getOutfitColors().subscribe({
+      if (!this.genericColors.length) this.affiliateCatalogService.getOutfitColors().subscribe({
         next: values => this.genericColors = values,
         error: () => this.error = 'Impossibile caricare i colori dell’outfit.',
       });
@@ -205,43 +191,33 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     if (!this.loading) this.genericAnchors.splice(index,1);
   }
 
-  addAnchor(): void {
-    if (!this.anchorMode || this.genericMode || this.loading || this.anchorPickerOpen ||
-        this.selectedAnchors.length >= this.maxAnchorProducts) return;
-    const guid = `outfit-generator-anchor-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+  selectAnchor(result: OutfitReplacementPickerResult): void {
+    if (this.genericMode || this.loading || result.name !== 'selected' || !result.product) return;
+    const product = result.product;
     const gender = this.request.gender === 'WOMAN' ? 'D' : 'U';
-    this.anchorPickerOpen = true;
-    this.popupService.setNewPopUp(guid, 'OutfitReplacementPickerComponent', {
-      allCategories: true, gender,
-      productIdsInOutfit: this.selectedAnchors.map(item => item.product.id),
-    }, 1180, undefined, undefined, false, true, 'Scegli capo base', 'center', true);
-    void this.popupService.getOutputComponent(guid)
-      .then((result: OutfitReplacementPickerResult) => {
-        this.popupService.destroyCurrentOpenPopUpByGuid(guid);
-        if (result?.name !== 'selected' || !result.product || !this.anchorMode || this.genericMode) return;
-        const product = result.product;
-        if (!product.genderTargets?.includes(gender) || product.active !== true ||
-            product.enabledForApp === false ||
-            this.selectedAnchors.some(item => item.product.id === product.id)) return;
-        const role = this.anchorRoles.find(value =>
-          isAllowedOutfitRoleProduct(value, product.category, product.subcategory ?? ''));
-        if (!role) {
-          this.error = 'La categoria di questo capo non è ancora supportata nella generazione.';
-          return;
-        }
-        const conflict = outfitCompatibilityError([
-          ...this.selectedAnchors.map(item => ({role: item.role, category: item.product.category, subcategory: item.product.subcategory})),
-          {role, category: product.category, subcategory: product.subcategory},
-        ]);
-        if (conflict) { this.error = conflict; return; }
-        this.selectedAnchors.push({ product, role });
-        this.error = '';
-      })
-      .catch(() => this.error = 'Errore durante la scelta del capo base.')
-      .finally(() => this.anchorPickerOpen = false);
+    if (!product.genderTargets?.includes(gender) || product.active !== true || product.enabledForApp === false ||
+        this.selectedAnchors.some(item => item.product.id === product.id)) return;
+    if (this.selectedAnchors.length >= this.maxAnchorProducts) {
+      this.error = 'Hai raggiunto il numero massimo di capi.';
+      return;
+    }
+    const role = this.anchorRoles.find(value =>
+      isAllowedOutfitRoleProduct(value, product.category, product.subcategory ?? ''));
+    if (!role) {
+      this.error = 'La categoria di questo capo non è ancora supportata nella generazione.';
+      return;
+    }
+    const conflict = outfitCompatibilityError([
+      ...this.selectedAnchors.map(item => ({role: item.role, category: item.product.category, subcategory: item.product.subcategory})),
+      {role, category: product.category, subcategory: product.subcategory},
+    ]);
+    if (conflict) { this.error = conflict; return; }
+    this.selectedAnchors.push({ product, role });
+    this.error = '';
   }
+
   removeAnchor(index: number): void {
-    if (!this.loading && !this.anchorPickerOpen) this.selectedAnchors.splice(index, 1);
+    if (!this.loading) this.selectedAnchors.splice(index, 1);
   }
 
   result: AiOutfitPreviewResult | null = null;
@@ -368,6 +344,9 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     this.ensureTagPositions(result);
     this.result = result;
     this.resumedDraftId = draft.id;
+    this.selectedAnchors.splice(0);
+    this.genericAnchors.splice(0);
+    this.genericMode = false;
     this.request = { ...draft.request };
     this.outfitCount = draft.request.count ?? 1;
     this.maxTotalPrice = draft.request.maxTotalPrice ?? null;
@@ -384,8 +363,11 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   }
 
   onGenderChange(gender: AiOutfitPreviewGender): void {
+    if (this.loading || this.request.gender === gender) return;
     this.request.gender = gender;
     this.selectedAnchors.splice(0);
+    this.genericAnchors.splice(0);
+    this.error = '';
     if (this.request.creatorUid && !this.availableCreators().some((creator) => creator.uid === this.request.creatorUid)) {
       this.request.creatorUid = undefined;
     }
@@ -406,10 +388,6 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
       return;
     }
     const count = this.anchorMode ? 1 : Number(this.outfitCount);
-    if (this.anchorMode && !(this.genericMode ? this.genericAnchors.length : this.selectedAnchors.length)) {
-      this.error = 'Seleziona almeno un capo di partenza.';
-      return;
-    }
     if (!Number.isInteger(count) || count < this.minOutfitCount || count > this.maxOutfitCount) {
       this.error = `Il numero di outfit deve essere un intero tra ${this.minOutfitCount} e ${this.maxOutfitCount}.`;
       return;
@@ -704,4 +682,5 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     return product.catalogProductId;
   }
 }
+
 
