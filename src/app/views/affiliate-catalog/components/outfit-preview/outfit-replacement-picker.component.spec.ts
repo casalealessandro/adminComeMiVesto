@@ -19,8 +19,10 @@ describe('OutfitReplacementPickerComponent', () => {
 
   let service: jasmine.SpyObj<AffiliateCatalogService>;
   let picker: OutfitReplacementPickerComponent;
+  let viewport: jasmine.Spy;
 
   beforeEach(() => {
+    viewport = spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
     service = jasmine.createSpyObj('AffiliateCatalogService',
       ['getProducts', 'getProductSubcategories', 'getOutfitColors', 'getProductCategories', 'getCurationCategories']);
     service.getProductSubcategories.and.returnValue(of(['jeans', 'jogger']));
@@ -64,6 +66,7 @@ describe('OutfitReplacementPickerComponent', () => {
   });
 
   it('emits add or remove for a mobile card without bypassing eligibility', () => {
+    picker.inline = true;
     const added = jasmine.createSpy('added');
     const removed = jasmine.createSpy('removed');
     picker.result.subscribe(added);
@@ -74,6 +77,53 @@ describe('OutfitReplacementPickerComponent', () => {
     picker.toggleMobileRow(eligible);
     expect(removed).toHaveBeenCalledWith(eligible.id);
     expect(added).toHaveBeenCalledTimes(1);
+  });
+
+  it('enables mobile cards in the replacement popup without changing desktop columns', async () => {
+    viewport.and.returnValue({ matches: true } as MediaQueryList);
+    picker.syncMobileLayout();
+    expect(picker.inline).toBeFalse();
+    expect(picker.mobile).toBeTrue();
+    expect(picker.mobileFilterFields.some(field => field.key === 'category')).toBeFalse();
+    expect(picker.mobileOptions('priceLabel')).toContain(jasmine.objectContaining({ value: '50' }));
+    picker.mobileFilters = { styleLabel: 'CASUAL', seasonLabel: 'WINTER', priceLabel: '50' };
+    service.getProducts.and.returnValue(of({
+      data: [
+        { ...eligible, offerPrice: { amount: 39.9, currency: 'EUR' } },
+        { ...eligible, id: 'already-used' },
+      ],
+      pagination: { hasMore: false, nextCursor: null },
+    }));
+    await picker.loadMobilePage(false);
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({
+      category: 'P_Pantaloni', gender: 'D', includePrice: true, style: 'CASUAL', season: 'WINTER', maxPrice: 50,
+    }));
+    expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product']);
+    expect(picker.mobileRows[0].priceLabel).toBe('39,90 €');
+    const chosen = jasmine.createSpy('chosen');
+    const removed = jasmine.createSpy('removed');
+    picker.result.subscribe(chosen);
+    picker.removeSelected.subscribe(removed);
+    picker.selectedProductIds = [eligible.id];
+    picker.toggleMobileRow(picker.mobileRows[0]);
+    expect(chosen).toHaveBeenCalledWith(jasmine.objectContaining({ name: 'selected' }));
+    expect(removed).not.toHaveBeenCalled();
+    viewport.and.returnValue({ matches: false } as MediaQueryList);
+    picker.syncMobileLayout();
+    expect(picker.mobile).toBeFalse();
+    expect(picker.columns[0].data.some(col => col.dataField === 'priceLabel')).toBeFalse();
+  });
+
+  it('keeps category filtering available in the all-categories replacement popup', async () => {
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: ['already-used'] };
+    picker.mobile = true;
+    picker.mobileFilters = { category: 'P_Pantaloni' };
+    await picker.loadMobilePage(false);
+    expect(picker.mobileFilterFields.some(field => field.key === 'category')).toBeTrue();
+    expect(service.getProducts).toHaveBeenCalledWith(jasmine.objectContaining({
+      category: 'P_Pantaloni', gender: 'D', includePrice: true,
+    }));
+    expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product']);
   });
 
   it('uses the Core grid image column and its native list/text filter metadata', () => {

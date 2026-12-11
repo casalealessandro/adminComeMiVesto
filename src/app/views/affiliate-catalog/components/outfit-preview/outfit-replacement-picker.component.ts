@@ -131,8 +131,8 @@ export const buildReplacementPickerColumns = (
   standalone: true,
   imports: [CommonModule, DataGridComponent],
   template: `
-    <section class="outfit-product-picker" [class.outfit-product-picker--mobile]="mobile" [attr.aria-label]="inline ? 'Scegli capi di partenza' : 'Seleziona un prodotto sostitutivo'">
-      <div *ngIf="!mobile" class="outfit-product-picker__category">
+    <section class="outfit-product-picker" [class.outfit-product-picker--mobile]="mobile" [class.outfit-product-picker--popup]="!inline" [attr.aria-label]="inline ? 'Scegli capi di partenza' : 'Seleziona un prodotto sostitutivo'">
+      <div *ngIf="!mobile || !inline" class="outfit-product-picker__category">
         <label *ngIf="!itemData.allCategories && itemData.allowedCategories?.length; else fixedCategory" for="outfit-replacement-category">
           Categoria
           <select id="outfit-replacement-category" class="form-select form-select-sm"
@@ -145,16 +145,17 @@ export const buildReplacementPickerColumns = (
           <span *ngIf="itemData.allCategories">Tutte le categorie</span>
         </ng-template>
         <span>Genere: <strong>{{ itemData.gender === 'D' ? 'Donna' : 'Uomo' }}</strong></span>
-        <span>I prodotti devono essere attivi e visibili nell'app.</span>
+        <span *ngIf="!mobile">I prodotti devono essere attivi e visibili nell'app.</span>
       </div>
       <p *ngIf="!itemData.allCategories && itemData.allowedCategories?.length" class="small text-muted">
         Mostro solo categorie compatibili con il ruolo {{ roleLabel(itemData.role ?? '') }}.
-        Il cambio azzera sottocategoria, nome, stile, colore e paginazione.
+        <ng-container *ngIf="!mobile">Il cambio azzera sottocategoria, nome, stile, colore e paginazione.</ng-container>
       </p>
       <p *ngIf="loading" role="status">Caricamento filtri…</p>
       <p *ngIf="error" class="text-danger" role="alert">{{ error }}</p>
       <p *ngIf="filterWarning" class="small text-muted" role="status">{{ filterWarning }}</p>
       <ng-container *ngIf="mobile && !loading && provider">
+        <p *ngIf="!inline" class="small text-muted">Tocca un prodotto per sceglierlo. Salverai la modifica nella bozza.</p>
         <div class="picker-mobile__toolbar">
           <input #searchInput type="search" class="form-control" placeholder="Cerca un capo" aria-label="Cerca un capo"
             [value]="mobileSearch" (input)="mobileSearch = searchInput.value"
@@ -192,8 +193,8 @@ export const buildReplacementPickerColumns = (
         </div>
         <div class="picker-mobile__cards" aria-label="Prodotti del catalogo">
           <button *ngFor="let row of mobileRows" type="button" class="picker-mobile__card"
-            [class.picker-mobile__card--selected]="selectedProductIds.includes(row.id)"
-            [attr.aria-pressed]="selectedProductIds.includes(row.id)" (click)="toggleMobileRow(row)">
+            [class.picker-mobile__card--selected]="inline && selectedProductIds.includes(row.id)"
+            [attr.aria-pressed]="inline ? selectedProductIds.includes(row.id) : null" (click)="toggleMobileRow(row)">
             <span class="picker-mobile__image">
               <span class="small text-muted" aria-hidden="true">Immagine non disponibile</span>
               <img *ngIf="row.imagePreview" [src]="row.imagePreview" alt="" loading="lazy"
@@ -204,9 +205,9 @@ export const buildReplacementPickerColumns = (
             <span class="small text-muted" *ngIf="row.styleLabel !== '—'">{{ row.styleLabel }}</span>
             <span class="small text-muted" *ngIf="row.seasonLabel && row.seasonLabel !== '—'">{{ row.seasonLabel }}</span>
             <strong>{{ row.priceLabel === '—' ? 'Prezzo non disponibile' : row.priceLabel }}</strong>
-            <span class="btn btn-sm" [class.btn-primary]="selectedProductIds.includes(row.id)"
-              [class.btn-outline-primary]="!selectedProductIds.includes(row.id)">
-              {{ selectedProductIds.includes(row.id) ? '✓ Selezionato' : '+ Aggiungi' }}
+            <span class="btn btn-sm" [class.btn-primary]="inline && selectedProductIds.includes(row.id)"
+              [class.btn-outline-primary]="!inline || !selectedProductIds.includes(row.id)">
+              {{ !inline ? 'Scegli prodotto' : (selectedProductIds.includes(row.id) ? '✓ Selezionato' : '+ Aggiungi') }}
             </span>
           </button>
         </div>
@@ -249,7 +250,7 @@ export const buildReplacementPickerColumns = (
         <span *ngIf="!list.remoteHasMore && list.rowsData().length">Fine risultati</span>
       </div>
       <p *ngIf="inline && !mobile" class="small text-muted">Clicca una riga per aggiungere il capo. I filtri agiscono sul catalogo; con prezzo massimo vengono mostrate le offerte in euro.</p>
-      <p *ngIf="!inline" class="small text-muted">Usa il filtro Nome e i menu nelle intestazioni della griglia per cercare nel catalogo. Clicca una riga per scegliere il nuovo prodotto. La sostituzione viene salvata soltanto quando confermi le modifiche.</p>
+      <p *ngIf="!inline && !mobile" class="small text-muted">Usa il filtro Nome e i menu nelle intestazioni della griglia per cercare nel catalogo. Clicca una riga per scegliere il nuovo prodotto. La sostituzione viene salvata soltanto quando confermi le modifiche.</p>
       <button *ngIf="!inline" type="button" class="btn btn-outline-secondary" (click)="result.emit({ name: 'cancelled' })">Annulla</button>
     </section>
   `,
@@ -270,7 +271,7 @@ export const buildReplacementPickerColumns = (
       font-size: .8rem; color: var(--bs-secondary-color, #6c757d);
     }
     .picker-mobile__toolbar { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .picker-mobile__toolbar input { flex: 1 1 8rem; min-width: 0; width: auto; }
+    .picker-mobile__toolbar input { flex: 1 1 8rem; min-width: 0; width: auto; font-size: 1rem; }
     .picker-mobile__toolbar button { flex-shrink: 0; }
     .picker-mobile__chips { display: flex; flex-wrap: wrap; gap: .35rem; }
     .picker-mobile__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
@@ -295,9 +296,16 @@ export const buildReplacementPickerColumns = (
     }
     .picker-mobile__dialog::backdrop { background: rgba(0,0,0,.4); }
     .picker-mobile__dialog label { display: grid; gap: .25rem; margin-bottom: .65rem; }
+    .picker-mobile__dialog select { min-width: 0; font-size: 1rem; }
     .picker-mobile__dialog-heading, .picker-mobile__dialog-actions { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin-bottom: .75rem; }
     .picker-mobile__dialog-actions { margin-bottom: 0; }
-    @media (max-width: 767.98px) { .outfit-product-picker--mobile { padding: 0; } }
+    @media (max-width: 767.98px) {
+      .outfit-product-picker--mobile { padding: 0; }
+      .outfit-product-picker--mobile.outfit-product-picker--popup { padding: .65rem; }
+      .outfit-product-picker--mobile .outfit-product-picker__category { gap: .4rem .65rem; }
+      .outfit-product-picker--mobile .outfit-product-picker__category label { flex-wrap: wrap; min-width: 0; }
+      .outfit-product-picker--mobile .outfit-product-picker__category select { width: 100%; min-width: 0; font-size: 1rem; }
+    }
   `],
 })
 export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
@@ -347,15 +355,19 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
   private mobileCursor?: string;
   private mobileLoadId = 0;
   private appliedMobileSearch = '';
-  readonly mobileFilterFields = [
+  private readonly allMobileFilterFields = [
     { key: 'category', label: 'Categoria' }, { key: 'subcategory', label: 'Sottocategoria' },
     { key: 'styleLabel', label: 'Stile' }, { key: 'seasonLabel', label: 'Stagione' },
     { key: 'priceLabel', label: 'Prezzo massimo' }, { key: 'normalizedColor', label: 'Colore' },
   ];
 
+  get mobileFilterFields(): { key: string; label: string }[] {
+    return this.allMobileFilterFields.filter(field => field.key !== 'category' || this.itemData.allCategories);
+  }
+
   @HostListener('window:resize')
   syncMobileLayout(): void {
-    const mobile = this.inline && typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches;
+    const mobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches;
     if (mobile === this.mobile) return;
     this.mobile = mobile;
     ++this.mobileLoadId;
@@ -373,6 +385,9 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
   }
 
   mobileOptions(field: string): Array<{ value: string; label: string }> {
+    // Price and season are also available on mobile popups without adding desktop columns.
+    if (field === 'priceLabel') return PICKER_PRICE_OPTIONS;
+    if (field === 'seasonLabel') return PICKER_SEASON_OPTIONS.map(option => ({ ...option }));
     const column = this.columns.flatMap(group => group.data ?? []).find(item => item.dataField === field);
     return (column?.lista?.options ?? []) as Array<{ value: string; label: string }>;
   }
@@ -430,7 +445,7 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
   }
 
   toggleMobileRow(row: OutfitReplacementRow): void {
-    if (this.selectedProductIds.includes(row.id)) this.removeSelected.emit(row.id);
+    if (this.inline && this.selectedProductIds.includes(row.id)) this.removeSelected.emit(row.id);
     else this.selectRow({ name: 'onRowSelectionChange', data: row });
   }
 
@@ -458,6 +473,8 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
   private loadCategoryFilters(): void {
     const category = this.selectedCategory;
     const loadId = ++this.filterLoadId;
+    ++this.mobileLoadId;
+    this.mobileLoading = false;
     this.loading = true;
     this.provider = undefined; // destroys the previous Core grid and its filters
     this.filterWarning = '';
@@ -543,6 +560,10 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
         category === this.selectedCategory) return;
     this.selectedCategory = category;
     this.error = '';
+    this.mobileSearch = '';
+    this.appliedMobileSearch = '';
+    this.mobileFilters = {};
+    this.mobileDraftFilters = {};
     this.loadCategoryFilters();
   }
 
@@ -560,10 +581,11 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
       throw new Error('L ordinamento remoto non è disponibile per il catalogo prodotti.');
     }
 
+    const withDetails = this.inline || this.mobile;
     const permittedFilters: Record<string, string> = {
       name: 'contains', category: 'eq', styleLabel: 'eq',
       subcategory: 'eq', normalizedColor: 'eq',
-      ...(this.inline ? { seasonLabel: 'eq', priceLabel: 'eq' } : {}),
+      ...(withDetails ? { seasonLabel: 'eq', priceLabel: 'eq' } : {}),
     };
     const filters = request.filters ?? [];
     if (filters.some(filter => permittedFilters[filter.field] !== filter.operator ||
@@ -598,7 +620,7 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
       gender: this.itemData.gender,
       visibleInApp: true,
       activeOnly: true,
-      ...(this.inline ? { includePrice: true } : {}),
+      ...(withDetails ? { includePrice: true } : {}),
       ...(season ? { season } : {}),
       ...(maxPrice ? { maxPrice: Number(maxPrice) } : {}),
       ...(filterValue('subcategory') ? { subcategory: filterValue('subcategory') } : {}),
@@ -617,7 +639,7 @@ export class OutfitReplacementPickerComponent implements OnInit, OnDestroy {
         genderLabel: product.genderTargets.map(code => code === 'D' ? 'Donna' : code === 'U' ? 'Uomo' : code).join(', '),
         styleLabel: product.fashionProfile?.styleAffinities?.map(code =>
           PICKER_STYLE_OPTIONS.find(option => option.value === code)?.label ?? code).join(', ') || '—',
-        ...(this.inline ? {
+        ...(withDetails ? {
           seasonLabel: PICKER_SEASON_OPTIONS.filter(option => product.fashionProfile?.seasons?.includes(option.value))
             .map(option => option.label).join(', ') || '—',
           priceLabel: product.offerPrice && Number.isFinite(product.offerPrice.amount)

@@ -133,3 +133,21 @@
     animation: none;
   }
 }
+
+/* Only the catalog picker: keep the header compact and the cards within the mobile viewport. */
+@media (max-width: 767.98px) {
+  ::ng-deep.popup .modal-dialog.outfit-picker-dialog {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0;
+
+    .modal-content { min-width: 0; max-width: 100%; }
+    .caption-container.popup-caption {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .4rem;
+      padding: .5rem .65rem;
+    }
+    .caption-container.popup-caption .btn-container { justify-content: flex-end; }
+  }
+}
