@@ -300,10 +300,21 @@ export const buildReplacementPickerColumns = (
     }
     .picker-mobile__card--selected { border-color: var(--bs-primary, #0d6efd); }
     .picker-mobile__card .btn { margin-top: auto; width: 100%; }
-    .picker-mobile__image { display: grid; place-items: center; aspect-ratio: 1; width: 100%; overflow: hidden;
-      background: var(--bs-tertiary-bg, #f8f9fa); border-radius: .35rem; }
-    .picker-mobile__image > * { grid-area: 1 / 1; }
-    .picker-mobile__image img { background: var(--bs-tertiary-bg, #f8f9fa); width: 100%; height: 100%; object-fit: contain; }
+    /* Reserve a stable image box. Absolute positioning prevents intrinsic image
+       dimensions from enlarging a grid track and clipping portrait photos. */
+    .picker-mobile__image {
+      position: relative; display: block; flex: 0 0 auto; aspect-ratio: 1; width: 100%; min-width: 0;
+      overflow: hidden; background: var(--bs-tertiary-bg, #f8f9fa); border-radius: .35rem;
+    }
+    .picker-mobile__image > span {
+      position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: .4rem;
+    }
+    .picker-mobile__image > img {
+      position: absolute; inset: 0; display: block; box-sizing: border-box;
+      width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+      object-fit: contain; object-position: center;
+      background: var(--bs-tertiary-bg, #f8f9fa);
+    }
     .picker-mobile__name { font-weight: 600; }
     .picker-mobile__dialog {
       position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 85dvh;
@@ -335,7 +346,7 @@ export const buildReplacementPickerColumns = (
       max-height: min(57dvh, 580px); overflow: auto; padding: .15rem .3rem .35rem .15rem;
       scrollbar-gutter: stable; align-items: stretch;
     }
-    .picker-catalog__body--desktop .picker-mobile__image { aspect-ratio: 4 / 3; }
+    .picker-catalog__body--desktop .picker-mobile__image { aspect-ratio: 4 / 5; }
     .picker-catalog__body--desktop .picker-mobile__card { padding: .65rem; }
     .picker-catalog__body--desktop .picker-mobile__card:hover,
     .picker-catalog__body--desktop .picker-mobile__card:focus-visible {
