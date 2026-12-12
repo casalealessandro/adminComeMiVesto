@@ -151,3 +151,13 @@
     .caption-container.popup-caption .btn-container { justify-content: flex-end; }
   }
 }
+
+/* Desktop visual catalog only: constrain the requested popup width on smaller screens. */
+@media (min-width: 768px) {
+  ::ng-deep.popup .modal-dialog.outfit-picker-dialog {
+    max-width: 100% !important;
+    min-width: 0;
+    .modal-content { min-width: 0; max-width: 100%; }
+    .caption-container.popup-caption { padding: .5rem .75rem; }
+  }
+}

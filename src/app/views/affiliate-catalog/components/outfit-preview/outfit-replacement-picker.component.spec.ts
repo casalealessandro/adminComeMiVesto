@@ -79,7 +79,7 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(added).toHaveBeenCalledTimes(1);
   });
 
-  it('enables mobile cards in the replacement popup without changing desktop columns', async () => {
+  it('keeps the visual replacement catalog active on desktop and mobile without changing Core columns', async () => {
     viewport.and.returnValue({ matches: true } as MediaQueryList);
     picker.syncMobileLayout();
     expect(picker.inline).toBeFalse();
@@ -111,6 +111,8 @@ describe('OutfitReplacementPickerComponent', () => {
     viewport.and.returnValue({ matches: false } as MediaQueryList);
     picker.syncMobileLayout();
     expect(picker.mobile).toBeFalse();
+    expect(picker.cardLayout).toBeTrue();
+    expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product']);
     expect(picker.columns[0].data.some(col => col.dataField === 'priceLabel')).toBeFalse();
   });
 
@@ -124,6 +126,39 @@ describe('OutfitReplacementPickerComponent', () => {
       category: 'P_Pantaloni', gender: 'D', includePrice: true,
     }));
     expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product']);
+  });
+
+  it('loads the desktop popup visual catalog, with server filters and no duplicate reload on resize', async () => {
+    expect(picker.mobile).toBeFalse();
+    expect(picker.cardLayout).toBeTrue();
+    await picker.loadMobilePage(false);
+    expect(picker.mobileRows.map(row => row.id)).toEqual(['new-product']);
+    expect(picker.subcategoryDisplayName('jeans')).toBe('Jeans');
+    const calls = service.getProducts.calls.count();
+    viewport.and.returnValue({ matches: true } as MediaQueryList);
+    picker.syncMobileLayout();
+    expect(service.getProducts.calls.count()).toBe(calls);
+    expect(picker.mobileRows.length).toBe(1);
+    viewport.and.returnValue({ matches: false } as MediaQueryList);
+    picker.syncMobileLayout();
+    expect(service.getProducts.calls.count()).toBe(calls);
+    picker.inline = true;
+    expect(picker.cardLayout).toBeFalse();
+  });
+
+  it('applies desktop filters and clears dependent subcategory and search on reset', () => {
+    picker.itemData = { allCategories: true, gender: 'D', productIdsInOutfit: [] };
+    const reload = spyOn(picker, 'loadMobilePage').and.resolveTo();
+    picker.mobileFilters = { subcategory: 'jeans' };
+    picker.setCatalogFilter('category', 'conna');
+    expect(picker.mobileFilters).toEqual({ category: 'conna' });
+    picker.setCatalogFilter('priceLabel', '50');
+    expect(picker.mobileFilters).toEqual({ category: 'conna', priceLabel: '50' });
+    expect(reload).toHaveBeenCalledWith(false);
+    picker.mobileSearch = 'Gonna';
+    picker.resetCatalogFilters();
+    expect(picker.mobileSearch).toBe('');
+    expect(picker.mobileFilters).toEqual({});
   });
 
   it('uses the Core grid image column and its native list/text filter metadata', () => {
@@ -162,7 +197,7 @@ describe('OutfitReplacementPickerComponent', () => {
     expect(service.getProducts).toHaveBeenCalledWith({
       limit: 30, cursor: 'cursor-1', q: 'pantaloni',
       category: 'P_Pantaloni', gender: 'D',
-      activeOnly: true, visibleInApp: true,
+      activeOnly: true, visibleInApp: true, includePrice: true,
       subcategory: 'jeans', style: 'CASUAL', color: 'BN',
     });
     expect(page.items.map(item => item.id)).toEqual(['new-product']);
