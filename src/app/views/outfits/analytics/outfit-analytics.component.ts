@@ -2,7 +2,8 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit } from '@angular/core';
 import { environment } from '../../../../environments/environment';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
+import { AffiliateCatalogService } from '../../affiliate-catalog/services/affiliate-catalog.service';
 
 interface Analytics {
   total: number;
@@ -13,6 +14,10 @@ interface Analytics {
   generatedAt: number;
 }
 
+type AnalyticsKind = 'gender' | 'style' | 'occasion';
+interface AnalyticsEntry { id: string; label: string; count: number; }
+interface TaxonomyLabel { id: string; value: string; }
+
 @Component({
   selector: 'app-outfit-analytics',
   standalone: true,
@@ -22,9 +27,13 @@ interface Analytics {
 })
 export class OutfitAnalyticsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly taxonomy = inject(AffiliateCatalogService);
+  private styleLabels = new Map<string, string>();
+  private occasionLabels = new Map<string, string>();
   data: Analytics | null = null;
   loading = false;
   error = '';
+  labelWarning = '';
 
   ngOnInit(): void { void this.reload(); }
 
@@ -32,11 +41,32 @@ export class OutfitAnalyticsComponent implements OnInit {
     if (this.loading) return;
     this.loading = true;
     this.error = '';
+    this.labelWarning = '';
     try {
-      const result = await firstValueFrom(
-        this.http.get<{ data: Analytics }>(`${environment.apiBaseUrl}/admin/outfits/analytics`)
-      );
-      this.data = result.data;
+      const [analytics, styles, occasions] = await Promise.allSettled([
+        firstValueFrom(this.http.get<{ data: Analytics }>(`${environment.apiBaseUrl}/admin/outfits/analytics`)),
+        firstValueFrom(this.taxonomy.getOutfitStyles().pipe(timeout({ first: 8000 }))),
+        firstValueFrom(this.taxonomy.getOutfitOccasions().pipe(timeout({ first: 8000 }))),
+      ]);
+      const missingLabels: string[] = [];
+      if (styles.status === 'fulfilled' && Array.isArray(styles.value)) {
+        this.styleLabels = this.toLabelMap(styles.value);
+      } else {
+        missingLabels.push('stili');
+      }
+      if (occasions.status === 'fulfilled' && Array.isArray(occasions.value)) {
+        this.occasionLabels = this.toLabelMap(occasions.value);
+      } else {
+        missingLabels.push('occasioni');
+      }
+      if (missingLabels.length) {
+        this.labelWarning = 'Impossibile aggiornare le descrizioni di ' + missingLabels.join(' e ') + '. I conteggi restano disponibili.';
+      }
+      if (analytics.status === 'fulfilled') {
+        this.data = analytics.value.data;
+      } else {
+        this.error = 'Impossibile caricare le statistiche degli outfit.';
+      }
     } catch {
       this.error = 'Impossibile caricare le statistiche degli outfit.';
     } finally {
@@ -44,10 +74,35 @@ export class OutfitAnalyticsComponent implements OnInit {
     }
   }
 
-  entries(group: Record<string, number> | undefined): { label: string; count: number }[] {
+  private toLabelMap(items: TaxonomyLabel[]): Map<string, string> {
+    return new Map(items.filter(item => typeof item?.id === 'string' && typeof item.value === 'string' && item.value.trim())
+      .map(item => [item.id, item.value.trim()]));
+  }
+
+  displayLabel(kind: AnalyticsKind, id: string): string {
+    if (!id.trim() || id.trim().toLowerCase() === 'non specificato') return 'Non specificato';
+    if (kind === 'gender') {
+      if (id === 'D') return 'Donna';
+      if (id === 'U') return 'Uomo';
+      return `Genere non riconosciuto (${id})`;
+    }
+    const labels = kind === 'style' ? this.styleLabels : this.occasionLabels;
+    const fallback = kind === 'style' ? 'Stile non riconosciuto' : 'Occasione non riconosciuta';
+    return labels.get(id) ?? `${fallback} (${id})`;
+  }
+
+  groups(data: Analytics): { title: string; kind: AnalyticsKind; values: Record<string, number> }[] {
+    return [
+      { title: 'Per genere', kind: 'gender', values: data.byGender },
+      { title: 'Per stile', kind: 'style', values: data.byStyle },
+      { title: 'Per occasione', kind: 'occasion', values: data.byOccasion },
+    ];
+  }
+
+  entries(group: Record<string, number> | undefined, kind: AnalyticsKind): AnalyticsEntry[] {
     return Object.entries(group || {})
-      .map(([label, count]) => ({ label, count }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+      .map(([id, count]) => ({ id, label: this.displayLabel(kind, id), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'it') || a.id.localeCompare(b.id));
   }
 
   genders(data: Analytics): string[] {

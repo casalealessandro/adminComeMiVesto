@@ -12,6 +12,7 @@
   <div *ngIf="error" class="alert alert-danger" role="alert">{{error}}
     <button type="button" class="btn btn-sm btn-outline-danger" (click)="reload()">Riprova</button>
   </div>
+  <p *ngIf="labelWarning" class="alert alert-warning mb-0" role="status">{{labelWarning}}</p>
   <ng-container *ngIf="data as result">
     <div class="analytics-total">
       <span>Outfit pubblicati</span><strong>{{result.total}}</strong>
@@ -19,9 +20,9 @@
     </div>
     <p *ngIf="result.total === 0" class="analytics-empty">Nessun outfit approvato da analizzare.</p>
     <div *ngIf="result.total > 0" class="analytics-panels">
-      <section class="analytics-panel" *ngFor="let group of [{ title: 'Per genere', values: result.byGender }, { title: 'Per stile', values: result.byStyle }, { title: 'Per occasione', values: result.byOccasion }]">
+      <section class="analytics-panel" *ngFor="let group of groups(result)">
         <h3>{{group.title}}</h3>
-        <div *ngFor="let item of entries(group.values)" class="analytics-measure">
+        <div *ngFor="let item of entries(group.values, group.kind)" class="analytics-measure">
           <div class="analytics-line"><span>{{item.label}}</span><strong>{{item.count}}</strong></div>
           <div class="analytics-track"><div class="analytics-fill" [style.width.%]="percent(item.count,result.total)"></div></div>
         </div>
@@ -31,11 +32,11 @@
       <h3>Copertura per occasione e genere</h3>
       <div class="table-responsive">
         <table class="table table-sm align-middle">
-          <thead><tr><th scope="col">Occasione</th><th scope="col" *ngFor="let gender of genders(result)">{{gender}}</th><th scope="col">Totale</th></tr></thead>
+          <thead><tr><th scope="col">Occasione</th><th scope="col" *ngFor="let gender of genders(result)">{{displayLabel('gender', gender)}}</th><th scope="col">Totale</th></tr></thead>
           <tbody>
-            <tr *ngFor="let item of entries(result.byOccasion)">
+            <tr *ngFor="let item of entries(result.byOccasion, 'occasion')">
               <th scope="row">{{item.label}}</th>
-              <td *ngFor="let gender of genders(result)">{{coverage(result,item.label,gender)}}</td>
+              <td *ngFor="let gender of genders(result)">{{coverage(result,item.id,gender)}}</td>
               <td><strong>{{item.count}}</strong></td>
             </tr>
           </tbody>
