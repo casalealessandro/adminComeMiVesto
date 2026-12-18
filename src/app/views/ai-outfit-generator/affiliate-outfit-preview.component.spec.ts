@@ -186,6 +186,14 @@ describe('AffiliateOutfitPreviewComponent', () => {
     expect(component.selectedAnchorTotal).toBeNull();
   });
 
+  it('keeps the first selected occasion as the legacy primary', () => {
+    component.toggleOccasion('OFFICE', true);
+    expect(component.selectedOccasions).toEqual(['EVERYDAY', 'OFFICE']);
+    component.toggleOccasion('EVERYDAY', false);
+    expect(component.request.occasion).toBe('OFFICE');
+    expect(component.request.occasions).toEqual(['OFFICE']);
+  });
+
   it('starts from the real baseline request and resolves program labels', () => {
     expect(component.request).toEqual({
       gender: 'MAN', season: 'SPRING', occasion: 'EVERYDAY', style: 'AUTO',
@@ -517,4 +525,3 @@ describe('AffiliateOutfitPreviewComponent', () => {
   });
 
 });
-

@@ -138,12 +138,17 @@
       </select>
     </label>
 
-    <label>
-      <span>Occasione</span>
-      <select name="occasion" [(ngModel)]="request.occasion" [disabled]="loading || occasionsLoading || !occasionOptions.length">
-        <option *ngFor="let option of occasionOptions" [ngValue]="option.value">{{ option.label }}</option>
-      </select>
-    </label>
+    <div>
+      <span class="d-block fw-semibold">Occasioni</span>
+      <small class="d-block text-muted">Seleziona tutte le occasioni adatte allo stesso look.</small>
+      <div class="d-flex flex-wrap gap-2 mt-1">
+        <label class="form-check" *ngFor="let option of occasionOptions">
+          <input type="checkbox" class="form-check-input" [checked]="selectedOccasions.includes(option.value)"
+            [disabled]="loading || occasionsLoading" (change)="toggleOccasion(option.value, $any($event.target).checked)">
+          <span class="form-check-label">{{ option.label }}</span>
+        </label>
+      </div>
+    </div>
 
     <label>
       <span>Stile</span>
@@ -264,6 +269,7 @@
             <span>{{ draft.outfit.gender }}</span>
             <span>{{ draft.outfit.season }}</span>
             <span>{{ draft.outfit.style }}</span>
+            <span>{{ occasionLabels(draft.request) }}</span>
             <span *ngIf="draft.request.maxTotalPrice">Max {{ draft.request.maxTotalPrice | currency:'EUR':'symbol':'1.0-2' }}</span>
             <span *ngIf="draft.creatorSnapshot?.visualIdentityApplied">Identità visiva applicata</span>
             <span *ngIf="draftCreator(draft) as creator">{{ creator.displayName }}</span>
@@ -328,7 +334,7 @@
 
     <div class="ai-preview__meta">
       <span>{{ resumedDraftId ? 'Bozza generata' : 'Generati' }} {{ preview.generatedAt | date:'dd/MM/yyyy HH:mm:ss' }}</span>
-      <span>{{ preview.outfits.length }} outfit · {{ preview.request.gender }} · {{ preview.request.season }} · {{ preview.request.occasion }} · {{ preview.request.style === 'AUTO' ? 'Stile automatico' : preview.request.style }}</span>
+      <span>{{ preview.outfits.length }} outfit · {{ preview.request.gender }} · {{ preview.request.season }} · {{ occasionLabels(preview.request) }} · {{ preview.request.style === 'AUTO' ? 'Stile automatico' : preview.request.style }}</span>
       <span *ngIf="preview.request.maxTotalPrice">Budget max {{ preview.request.maxTotalPrice | currency:'EUR':'symbol':'1.0-2' }} / outfit</span>
       <span *ngIf="preview.creatorSnapshot?.visualIdentityApplied">Identità visiva creator applicata · {{ preview.creatorSnapshot?.displayName }}</span>
       <span *ngIf="resumedDraftId">Bozza persistita · {{ resumedDraftId }}</span>
@@ -430,6 +436,7 @@
             [draft]="draftFor(outfit)"
             [busy]="isPublishing(outfit) || isDiscarding(outfit)"
             [occasion]="preview.request.occasion"
+            [occasions]="preview.request.occasions"
             [occasionOptions]="occasionOptions"
             [styleOptions]="styleOptions"
             (draftUpdated)="onDraftUpdated($event)"
@@ -480,5 +487,3 @@
     <span>Usa i filtri qui sopra per creare il prossimo outfit o batch.</span>
   </div>
 </section>
-
-

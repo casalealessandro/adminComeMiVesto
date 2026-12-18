@@ -8,6 +8,7 @@ export interface AiOutfitPublishRequest {
   season: AiOutfitPreviewOutfit['season'];
   style: AiOutfitPreviewOutfit['style'];
   occasion?: AiOutfitPreviewOccasion;
+  occasions?: AiOutfitPreviewOccasion[];
   creatorUid?: string;
   draftId?: string;
   products: Array<{
