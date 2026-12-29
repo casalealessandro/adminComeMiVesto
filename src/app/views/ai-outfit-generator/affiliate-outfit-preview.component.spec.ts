@@ -151,13 +151,15 @@ describe('AffiliateOutfitPreviewComponent', () => {
     grid.result.emit({ name: 'selected', product: product('shirt', 'camicie', 'camicie') });
     grid.result.emit({ name: 'selected', product: product('sweater', 'M_Maglieria', 'pullover') });
     grid.result.emit({ name: 'selected', product: product('second-shirt', 'camicie', 'camicie') });
-    expect(component.selectedAnchors.map(item => item.product.id)).toEqual(['shirt', 'sweater']);
+    grid.result.emit({ name: 'selected', product: product('second-shirt', 'camicie', 'camicie') });
+    expect(component.selectedAnchors.map(item => item.product.id)).toEqual(['shirt', 'sweater', 'second-shirt']);
     expect(service.generateOutfitPreview).not.toHaveBeenCalled();
     component.generate();
     expect(service.generateOutfitPreview).toHaveBeenCalledWith(jasmine.objectContaining({
       count: 1, anchorProducts: [
         jasmine.objectContaining({ catalogProductId: 'shirt' }),
         jasmine.objectContaining({ catalogProductId: 'sweater' }),
+        jasmine.objectContaining({ catalogProductId: 'second-shirt' }),
       ],
     }));
     component.onGenderChange('WOMAN');

@@ -24,6 +24,15 @@ describe('Outfit layer compatibility', () => {
     expect(outfitCompatibilityError([knit,{role:'OUTERWEAR',category:'M_Maglieria',subcategory:'cardigan'}])).toBeTruthy();
   });
 
+  it('accepts repeated manual layers but still reserves space for essentials', () => {
+    const pieces = [shirt, {...shirt,subcategory:'camicia_righe'}, knit, blazer, coat, pants, shoes, belt]
+      .map(product => ({...product, manual: true}));
+    expect(outfitCompatibilityError(pieces)).toBeNull();
+    expect(outfitCompatibilityError([...pieces, {...tie, manual: true}])).toContain('massimo 8');
+    expect(outfitCompatibilityError(pieces.filter(p => p.role !== 'SHOES').concat({...tie, manual: true}))).toContain('massimo 8');
+    expect(outfitCompatibilityError([{...shirt,manual:true}, shirt])).toContain('stesso tipo');
+  });
+
   it('reserves space for essentials and allows a dress with a coat', () => {
     const dress = {role:'DRESS',category:'ABC_Completi',subcategory:'vestito_midi'};
     const hat = {role:'HEADWEAR',category:'A_Accessori',subcategory:'cappelli'};

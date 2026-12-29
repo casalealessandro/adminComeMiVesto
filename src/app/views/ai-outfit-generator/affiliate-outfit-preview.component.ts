@@ -239,8 +239,8 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
       return;
     }
     const conflict = outfitCompatibilityError([
-      ...this.selectedAnchors.map(item => ({role: item.role, category: item.product.category, subcategory: item.product.subcategory})),
-      {role, category: product.category, subcategory: product.subcategory},
+      ...this.selectedAnchors.map(item => ({role: item.role, category: item.product.category, subcategory: item.product.subcategory, manual: true})),
+      {role, category: product.category, subcategory: product.subcategory, manual: true},
     ]);
     if (conflict) { this.error = conflict; return; }
     this.selectedAnchors.push({ product, role });

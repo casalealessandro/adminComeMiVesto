@@ -58,6 +58,7 @@ export interface OutfitSlotProduct {
   role: string;
   category: string;
   subcategory?: string | null;
+  manual?: boolean;
 }
 
 export const outfitCompatibilitySlot = ({ role, category, subcategory }: OutfitSlotProduct): string => {
@@ -81,7 +82,8 @@ export const missingOutfitBaseRoles = (products: readonly OutfitSlotProduct[]): 
 
 export const outfitCompatibilityError = (products: readonly OutfitSlotProduct[]): string | null => {
   const slots = products.map(outfitCompatibilitySlot);
-  const duplicate = slots.find((slot, index) => slots.indexOf(slot) !== index);
+  const duplicate = slots.find((slot, index) => slots.indexOf(slot) !== index &&
+    products.some((product, productIndex) => slots[productIndex] === slot && !product.manual));
   if (duplicate) {
     const labels: Record<string, string> = {
       BASE_UPPER: 'camicia, t-shirt, polo o blusa', MID_LAYER: 'maglieria intermedia',
