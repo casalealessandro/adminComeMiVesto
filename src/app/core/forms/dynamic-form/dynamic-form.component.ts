@@ -25,6 +25,7 @@ export class DynamicFormComponent {
 
 
   @Input() service: string | undefined;
+  @Input() transformFields?: (fields: DynamicFormField[]) => DynamicFormField[];
   @Input() editData: any | undefined;
   @Input() idData: any | undefined;
   /** Generic pending state controlled by the form consumer. */
@@ -79,7 +80,7 @@ export class DynamicFormComponent {
     }
     this.templateService.getFormFields(this.service).subscribe({
       next: fields => {
-        this.fields = fields;
+        this.fields = this.transformFields ? this.transformFields(fields) : fields;
         this.initializeForm();
       },
       error: () => this.presentToast('Impossibile caricare la configurazione del form.')

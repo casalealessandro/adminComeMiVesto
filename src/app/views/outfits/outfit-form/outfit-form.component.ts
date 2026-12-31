@@ -1,3 +1,4 @@
+import { DynamicFormField } from '../../../core/interface/dynamic-form-field';
 import { CommonModule } from '@angular/common';
 import { Component, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,7 @@ import { FormService } from '../../../services/form.service';
 import { alert } from '../../../widgets/ui-dialogs';
 
 export const EDITABLE_OUTFIT_FIELDS = [
-  'title', 'description', 'gender', 'style', 'season', 'occasion',
+  'title', 'description', 'gender', 'style', 'season', 'occasion', 'occasions',
 ] as const;
 
 /**
@@ -28,7 +29,8 @@ export function buildOutfitFormPayload(
 ): Partial<outfit> {
   const payload: Record<string, unknown> = {};
   for (const key of EDITABLE_OUTFIT_FIELDS) {
-    if (key === 'occasion' && (formData[key] === null || formData[key] === '')) continue;
+    if (key === 'occasion' && (Array.isArray(formData['occasions']) || formData[key] === null || formData[key] === '')) continue;
+    if (key === 'occasions' && !Array.isArray(formData[key])) continue;
     if (formData[key] !== undefined) payload[key] = formData[key];
   }
   // FotoOutfit owns image edits; a configured imageUrl form field is supported
@@ -59,6 +61,21 @@ export class OutfitFormComponent {
   error = signal('');
   missingFormFields = signal<string[]>([]);
   readonly editableFieldNames = EDITABLE_OUTFIT_FIELDS;
+  // Override only this form at runtime: the shared Firebase definition stays compatible with mobile.
+  readonly transformOutfitFields = (fields: DynamicFormField[]): DynamicFormField[] => {
+    const current = fields.find(field => field.name === 'occasions') ?? fields.find(field => field.name === 'occasion');
+    const multiple: DynamicFormField = {
+      ...current, name: 'occasions', label: 'Occasioni', type: 'selectBox', typeInput: 'selectBox',
+      required: false, selectOptions: {
+        ...current?.selectOptions, multiple: true, displayExp: 'value', valueExp: 'id',
+        remote: true, api: 'outfitOccasions', parent: null, options: [],
+      },
+    };
+    return current
+      ? fields.filter(field => field === current || (field.name !== 'occasion' && field.name !== 'occasions'))
+          .map(field => field === current ? multiple : field)
+      : [...fields, multiple];
+  };
 
   private readonly activateRoute = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -89,7 +106,7 @@ export class OutfitFormComponent {
       next: fields => {
         const names = new Set(fields.map(field => field.name));
         this.missingFormFields.set(
-          EDITABLE_OUTFIT_FIELDS.filter(name => !names.has(name)),
+          EDITABLE_OUTFIT_FIELDS.filter(name => name !== 'occasion' && name !== 'occasions' && !names.has(name)),
         );
       },
       error: () => this.error.set('Impossibile verificare i campi del form outfit.'),
@@ -175,7 +192,7 @@ export class OutfitFormComponent {
   }
 
   private applyOutfit(item: outfit): void {
-    this.outfitData.set(item);
+    this.outfitData.set({ ...item, occasions: item.occasions ?? (item.occasion ? [item.occasion] : []) });
     this.imageUrl.set(item.imageUrl || '');
     this.originalImageUrl = item.imageUrl || '';
     this.tags.set(Array.isArray(item.tags) ? [...item.tags] : []);
@@ -191,6 +208,10 @@ export class OutfitFormComponent {
 
     const data = event.formData || {};
     const payload = buildOutfitFormPayload(data, this.imageUrl(), this.tags(), this.originalImageUrl);
+    const primary = this.outfitData()?.occasion;
+    if (primary && payload.occasions?.includes(primary)) {
+      payload.occasions = [primary, ...payload.occasions.filter(id => id !== primary)];
+    }
     if (this.outfitId && (this.catalogReplacements.length || this.catalogAdditions.length)) {
       if (this.catalogReplacements.length) payload.catalogReplacements = [...this.catalogReplacements];
       if (this.catalogAdditions.length) payload.catalogAdditions = [...this.catalogAdditions];

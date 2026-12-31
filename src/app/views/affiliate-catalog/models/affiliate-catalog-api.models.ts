@@ -174,6 +174,7 @@ export interface AiOutfitPreviewRequest {
   gender: AiOutfitPreviewGender;
   season: AiOutfitPreviewSeason;
   occasion: AiOutfitPreviewOccasion;
+  occasions?: AiOutfitPreviewOccasion[];
   style: AiOutfitPreviewStyle;
   /** Optional for rollout compatibility; Admin sends 1-6 and backend defaults to 3 when omitted. */
   count?: number;
@@ -271,6 +272,7 @@ export interface AiOutfitDraftEditRequest {
   season: AiOutfitPreviewOutfit['season'];
   style: AiOutfitPreviewOutfit['style'];
   occasion: AiOutfitPreviewOccasion;
+  occasions?: AiOutfitPreviewOccasion[];
   products: Array<Pick<AiOutfitPreviewProduct, 'catalogProductId' | 'role' | 'x' | 'y'>>;
 }
 
@@ -356,4 +358,3 @@ export type AffiliateFeedUpdateInput = Partial<Pick<
   | 'rules'
   | 'rulesMapper'
 >>;
-

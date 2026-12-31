@@ -80,6 +80,21 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
   ];
   occasionOptions: SelectOption<AiOutfitPreviewOccasion>[] = [];
   occasionsLoading = false;
+  get selectedOccasions(): AiOutfitPreviewOccasion[] {
+    return this.request.occasions ?? [this.request.occasion];
+  }
+  toggleOccasion(id: AiOutfitPreviewOccasion, checked: boolean): void {
+    const selected = this.selectedOccasions.filter(value => value !== id);
+    if (checked) selected.push(id);
+    this.request.occasions = selected;
+    if (selected.length) this.request.occasion = selected[0];
+  }
+  occasionLabels(request: AiOutfitPreviewRequest): string {
+    return (request.occasions ?? [request.occasion]).map(id => this.occasionLabel(id)).join(', ');
+  }
+  occasionLabel(id: AiOutfitPreviewOccasion): string {
+    return this.occasionOptions.find(option => option.value === id)?.label ?? id;
+  }
   styleOptions: SelectOption<AiOutfitPreviewStyle>[] = [];
   stylesLoading = false;
 
@@ -413,7 +428,7 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
 
   generate(): void {
     if (this.loading) return;
-    if (this.occasionsLoading || !this.occasionOptions.some(item => item.value === this.request.occasion)) {
+    if (this.occasionsLoading || !this.selectedOccasions.length || !this.selectedOccasions.every(id => this.occasionOptions.some(item => item.value === id))) {
       this.error = 'Attendi il caricamento delle occasioni o seleziona un\'occasione disponibile.';
       return;
     }
@@ -520,7 +535,8 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
       return;
     }
 
-    const creatorUid = outfit.creatorUid || this.result?.request.creatorUid || this.request.creatorUid;
+    const savedRequest = this.draftFor(outfit)?.request ?? this.result?.request ?? this.request;
+    const creatorUid = outfit.creatorUid || savedRequest.creatorUid;
     const input: AiOutfitPublishRequest = {
       title: outfit.title,
       description: outfit.description,
@@ -528,7 +544,8 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
       gender: outfit.gender,
       season: outfit.season,
       style: outfit.style,
-      occasion: this.result?.request.occasion ?? this.request.occasion,
+      occasion: savedRequest.occasion,
+      ...(savedRequest.occasions ? { occasions: savedRequest.occasions } : {}),
       ...(creatorUid ? { creatorUid } : {}),
       ...(outfit.draftId ? { draftId: outfit.draftId } : {}),
       products: outfit.products.map((product) => ({
@@ -719,5 +736,3 @@ export class AffiliateOutfitPreviewComponent implements OnInit {
     return product.catalogProductId;
   }
 }
-
-

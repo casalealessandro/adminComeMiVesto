@@ -29,6 +29,17 @@ export class AiOutfitDraftEditorComponent {
   @Input() draft?: AiOutfitDraft;
   @Input() busy = false;
   @Input() occasion: AiOutfitPreviewOccasion = 'EVERYDAY';
+  @Input() occasions?: AiOutfitPreviewOccasion[];
+  get selectedOccasions(): AiOutfitPreviewOccasion[] {
+    return this.form ? this.form.occasions ?? [this.form.occasion] : [];
+  }
+  toggleOccasion(id: AiOutfitPreviewOccasion, checked: boolean): void {
+    if (!this.form) return;
+    const selected = this.selectedOccasions.filter(value => value !== id);
+    if (checked) selected.push(id);
+    this.form.occasions = selected;
+    if (selected.length) this.form.occasion = selected[0];
+  }
   @Input() styleOptions: Array<{ value: string; label: string }> = [];
   @Input() occasionOptions: Array<{ value: AiOutfitPreviewOccasion; label: string }> = [];
   @Output() draftUpdated = new EventEmitter<AiOutfitDraft>();
@@ -88,6 +99,7 @@ export class AiOutfitDraftEditorComponent {
       season: this.outfit.season,
       style: this.outfit.style,
       occasion: this.draft?.request.occasion ?? this.occasion,
+      ...((this.draft ? this.draft.request.occasions : this.occasions) ? { occasions: [...(this.draft ? this.draft.request.occasions : this.occasions)!] } : {}),
       products: this.outfit.products.map((product) => ({
         catalogProductId: product.catalogProductId,
         role: product.role,
@@ -223,6 +235,7 @@ export class AiOutfitDraftEditorComponent {
   save(): void {
     const draftId = this.outfit.draftId;
     if (!draftId || !this.form || this.saving) return;
+    if (!this.selectedOccasions.length) { this.error = 'Seleziona almeno un’occasione.'; return; }
     if (!this.form.title.trim()) {
       this.error = 'Il titolo è obbligatorio.';
       return;

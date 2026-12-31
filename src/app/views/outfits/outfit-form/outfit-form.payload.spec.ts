@@ -27,7 +27,14 @@ describe('Outfit DynamicForm payload', () => {
       imageUrl: 'https://example.org/look.jpg',
       tags: [tag],
     });
-    expect(EDITABLE_OUTFIT_FIELDS).toEqual(['title', 'description', 'gender', 'style', 'season', 'occasion']);
+    expect(EDITABLE_OUTFIT_FIELDS).toEqual(['title', 'description', 'gender', 'style', 'season', 'occasion', 'occasions']);
+  });
+
+  it('sends multiple occasion IDs without the legacy scalar', () => {
+    const result = buildOutfitFormPayload({ occasion: 'OFFICE', occasions: ['OFFICE', 'APERITIVO'] }, '', []);
+    expect(result.occasions).toEqual(['OFFICE', 'APERITIVO']);
+    expect(result.occasion).toBeUndefined();
+    expect(buildOutfitFormPayload({ occasions: [] }, '', []).occasions).toEqual([]);
   });
 
   it('does not send an unset optional occasion for existing outfits', () => {

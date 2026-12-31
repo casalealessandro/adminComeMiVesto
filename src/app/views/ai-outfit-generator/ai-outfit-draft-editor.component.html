@@ -74,11 +74,16 @@
           <option *ngFor="let item of styleOptions" [ngValue]="item.value">{{ item.label }}</option>
         </select>
       </label>
-      <label>Occasione
-        <select name="draftOccasion" [(ngModel)]="edit.occasion" [disabled]="saving">
-          <option *ngFor="let item of occasionOptions" [ngValue]="item.value">{{ item.label }}</option>
-        </select>
-      </label>
+      <div>
+        <span class="d-block fw-semibold">Occasioni</span>
+        <div class="d-flex flex-wrap gap-2 mt-1">
+          <label class="form-check" *ngFor="let item of occasionOptions">
+            <input type="checkbox" class="form-check-input" [checked]="selectedOccasions.includes(item.value)"
+              [disabled]="saving" (change)="toggleOccasion(item.value, $any($event.target).checked)">
+            <span class="form-check-label">{{ item.label }}</span>
+          </label>
+        </div>
+      </div>
     </div>
 
     <div class="draft-editor__products">
